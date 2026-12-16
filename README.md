@@ -1,10 +1,10 @@
 # Elsewire Standalone
 
-Self-host Elsewire 0.3.0 on Linux with Docker Compose. Sign up by email or with an encrypted key file, find a profile and exchange messages and files across devices. This source preview includes a private S3-compatible store and a local test mailbox.
+Self-host Elsewire 0.4.0 on Linux with Docker Compose. Sign up by email or with an encrypted key file, exchange direct messages and files, and create private groups and channels. This source preview includes a private S3-compatible store and a local test mailbox.
 
 **Use synthetic accounts and files on a private host.** The operator can read messages and attachments. Anyone with local access to Mailpit can read verification codes. Keep the ports on loopback. This setup is for testing.
 
-[Upgrade from 0.2.0](#upgrade-from-020) · [Build for Android](https://github.com/elsewire/android/tree/v0.3.0) · [Release notes](https://github.com/elsewire/standalone/releases/tag/v0.3.0) · [Component revisions](https://github.com/elsewire/standalone/releases/download/v0.3.0/components.json)
+[Upgrade from 0.3.0](#upgrade-from-030) · [Build for Android](https://github.com/elsewire/android/tree/v0.4.0) · [Release notes](https://github.com/elsewire/standalone/releases/tag/v0.4.0) · [Component revisions](https://github.com/elsewire/standalone/releases/download/v0.4.0/components.json)
 
 ## Start
 
@@ -14,7 +14,7 @@ Start in a new directory. Keep the six checkouts side by side. Stop if any comma
 
 ```sh
 for repo in standalone protocol server-core server-identity server-messaging libelsewire; do
-  git clone --branch v0.3.0 "https://github.com/elsewire/$repo.git" || break
+  git clone --branch v0.4.0 "https://github.com/elsewire/$repo.git" || break
 done
 cd standalone
 ```
@@ -25,7 +25,7 @@ Choose an unused project name starting with `elsewire-` and fresh state and bina
 export COMPOSE_PROJECT_NAME=elsewire-lab
 export EW_UID="$(id -u)" EW_GID="$(id -g)"
 lab_root=$(cd .. && pwd -P)
-export EW_STATE="$lab_root/lab-state" EW_BIN="$lab_root/lab-bin-0.3.0"
+export EW_STATE="$lab_root/lab-state" EW_BIN="$lab_root/lab-bin-0.4.0"
 export EW_INSTANCE=elsewire.test
 ./init.sh
 ./build.sh
@@ -64,7 +64,7 @@ For each Android emulator or dedicated USB debug device, replace `SERIAL` with i
 adb -s SERIAL reverse tcp:18080 tcp:18080
 ```
 
-1. Enter `http://127.0.0.1:18080` in the [Android client](https://github.com/elsewire/android/tree/v0.3.0). Register two test accounts with disposable passwords. Retrieve each code from [Mailpit](http://127.0.0.1:18025) on the host.
+1. Enter `http://127.0.0.1:18080` in the [Android client](https://github.com/elsewire/android/tree/v0.4.0). Register two test accounts with disposable passwords. Retrieve each code from [Mailpit](http://127.0.0.1:18025) on the host.
 2. Find the other account by its exact username. Send a message, then tap the paperclip and choose a nonempty file. Media travels as a document without an inline preview.
 3. Bring the other app to the foreground. Tap the attachment to save a copy. To check a new session, sign in to either account on another device and save the same file.
 4. After testing, remove each mapping with `adb -s SERIAL reverse --remove tcp:18080`.
@@ -78,10 +78,12 @@ export COMPOSE_FILE=compose.yaml:verify.yaml
 docker compose up -d --wait
 cargo build --manifest-path ../libelsewire/Cargo.toml --locked --bin exchange --target-dir "$PWD/target"
 export EW_EXCHANGE="$PWD/target/debug/exchange"
-python3 verify.py
+python3 -B verify.py --community
 ```
 
 The exchange test enrolls three synthetic accounts and retries a message and a two-chunk upload after lost acknowledgements. It restarts Messaging, downloads matching bytes through new sender and recipient sessions and checks that the third account gets `not_found`. It also checks offline recovery and scans captured logs and counters for test data.
+
+With `--community`, three more accounts test group and channel posting, moderation, retries and loss of access across sessions. Omit the flag for the direct exchange alone. To try the same roles manually, open [Groups and Channels](https://github.com/elsewire/android/tree/v0.4.0#groups-and-channels) in Chats.
 
 - To test quota enforcement, export `EW_MEDIA_QUOTA_BYTES=300000` **before** starting a fresh lab. Run `python3 verify.py --check-quota` in place of the last command. A second upload exceeds the quota by one byte.
 - To test throttling, wait at least 60 seconds without traffic and run `python3 limits.py` once. The ninth email challenge must fail.
@@ -93,26 +95,29 @@ To check authentication independently, run this against the default disposable l
 cargo run --manifest-path ../libelsewire/Cargo.toml --locked --bin auth --target-dir "$PWD/target" -- http://127.0.0.1:18080
 ```
 
-## Upgrade from 0.2.0
+## Upgrade from 0.3.0
 
-**Plan downtime.** Identity migrates its database at startup. Do not use `upgrade.py` for this change. For 0.1.0, complete the [0.2.0 media migration](https://github.com/elsewire/standalone/tree/v0.2.0#upgrade-from-010) first.
+**Plan downtime.** Messaging moves from schema 2 to 3 on startup. Identity stays at schema 2. Earlier Messaging binaries refuse schema 3, so skip `upgrade.py` for this migration.
 
-1. Pause clients. From the 0.2.0 checkout with the original settings, run `docker compose stop`. Stop any separate writers too.
-2. Back up the stopped PostgreSQL volume and the **entire** `EW_STATE` directory together. Preserve ownership, permissions, configuration, project name and previous binaries. Verify the recovery point before proceeding.
-3. Clone the six v0.3.0 repositories in a new parent directory as in [Start](#start). Keep the original `COMPOSE_PROJECT_NAME`, `EW_STATE`, `EW_INSTANCE`, user IDs and ports. Confirm the project points to the original database volume. Check [the public origin](#authentication).
-4. From the new Standalone checkout, build into a fresh directory and run `./init-auth.sh` **once** against the existing state. Skip `init.sh` and `init-media.sh`.
+1. Pause clients. From the 0.3.0 checkout with the original settings, run `docker compose stop`. Stop any separate writers too.
+2. Back up the stopped PostgreSQL volume and the **entire** `EW_STATE` directory together, including object data and the matching Identity encryption key. Preserve permissions, ownership, configuration and old binaries. Verify the backup can be restored.
+3. Clone the six v0.4.0 repositories in a new directory using only the first command block in [Start](#start). Keep the original Compose project name, volume, absolute state path, instance name, user IDs, ports and authentication settings. Confirm the volume and key match the existing instance. **Do not run any initialization scripts.**
+4. In the new Standalone checkout, build all services into a fresh directory and start the stack.
 
 ```sh
-export EW_BIN="$(cd .. && pwd -P)/lab-bin-0.3.0"
+export EW_BIN="$(cd .. && pwd -P)/lab-bin-0.4.0"
 ./build.sh &&
-  ./init-auth.sh &&
   docker compose config -q &&
   docker compose up -d --wait
 ```
 
-If provisioning succeeded but startup failed, inspect the services and retry only the Compose steps. Never replace the key. Verify an existing session, history and attachment download. Update clients and sign in again to bind each device before enabling a second factor. Take a new backup including the key.
+Keep the new `EW_BIN` for subsequent starts. Verify an existing session, direct history, delivery status and a saved attachment before resuming traffic. Update Android with the same package and signing identity to use groups and channels.
 
-To return to 0.2.0, stop all writers and restore the complete pre-upgrade recovery point with its matching binaries and configuration. This discards writes made after the backup.
+To roll back, stop all writers and restore the complete pre-upgrade backup with its matching configuration and 0.3.0 binaries. This discards writes made after the backup.
+
+## Earlier versions
+
+From 0.1.0, complete the [0.2.0 media migration](https://github.com/elsewire/standalone/tree/v0.2.0#upgrade-from-010) first. From 0.2.0, follow the [0.3.0 authentication upgrade](https://github.com/elsewire/standalone/tree/v0.3.0#upgrade-from-020). Verify that installation and take a fresh backup before upgrading again.
 
 ## Switch compatible binaries
 
