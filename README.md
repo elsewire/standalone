@@ -1,10 +1,12 @@
 # Elsewire Standalone
 
-Self-host Elsewire 0.4.0 on Linux with Docker Compose. Sign up by email or with an encrypted key file, exchange direct messages and files, and create private groups and channels. This source preview includes a private S3-compatible store and a local test mailbox.
+Run a private Elsewire instance on Linux with Docker Compose. Exchange direct text across Android, Linux and Windows. Android also supports files, private groups and channels. The stack includes a private S3-compatible store and a local test mailbox.
+
+**0.5.0 adds Desktop.** Already running 0.4.0? [Connect a desktop client](#connect-a-desktop-client) without rebuilding services, migrating data or updating Android. Standalone and Desktop use v0.5.0. Android, libelsewire, Protocol, Core, Identity and Messaging stay at v0.4.0.
 
 **Use synthetic accounts and files on a private host.** The operator can read messages and attachments. Anyone with local access to Mailpit can read verification codes. Keep the ports on loopback. This setup is for testing.
 
-[Upgrade from 0.3.0](#upgrade-from-030) · [Build for Android](https://github.com/elsewire/android/tree/v0.4.0) · [Release notes](https://github.com/elsewire/standalone/releases/tag/v0.4.0) · [Component revisions](https://github.com/elsewire/standalone/releases/download/v0.4.0/components.json)
+[Upgrade from 0.3.0](#upgrade-from-030) · [Build for desktop](https://github.com/elsewire/desktop/tree/v0.5.0) · [Build for Android](https://github.com/elsewire/android/tree/v0.4.0) · [Release notes](https://github.com/elsewire/standalone/releases/tag/v0.5.0) · [Component revisions](https://github.com/elsewire/standalone/releases/download/v0.5.0/components.json)
 
 ## Start
 
@@ -13,7 +15,8 @@ The reference setup uses Ubuntu 26.04 x86_64, Docker Engine 29 with Compose 5, G
 Start in a new directory. Keep the six checkouts side by side. Stop if any command fails.
 
 ```sh
-for repo in standalone protocol server-core server-identity server-messaging libelsewire; do
+git clone --branch v0.5.0 https://github.com/elsewire/standalone.git
+for repo in protocol server-core server-identity server-messaging libelsewire; do
   git clone --branch v0.4.0 "https://github.com/elsewire/$repo.git" || break
 done
 cd standalone
@@ -55,6 +58,14 @@ Leave both passkey variables empty in the loopback lab. An HTTPS deployment need
 - Serve Digital Asset Links at `/.well-known/assetlinks.json` on that host. Associate the installed package and signing certificate with `delegate_permission/common.get_login_creds`. Use a compatible Credential Manager provider on Android 9 or later.
 
 A virtual authenticator test checks registration and signature verification with simulated credential selection. Discovery and sign-in with a real Android provider remain unverified.
+
+## Connect a desktop client
+
+[Build Desktop](https://github.com/elsewire/desktop/tree/v0.5.0#build-and-run) alongside the existing protocol and libelsewire checkouts. Open the local vault with a separate passphrase of at least 10 characters.
+
+For the default lab, enter `http://127.0.0.1:18080`. Choose **Create account** and retrieve the code from [Mailpit](http://127.0.0.1:18025) on the host. To sign in again, enter the instance `elsewire.test`, email, password and an authenticator code if prompted. Search for a second account by exact username and exchange a message in each direction.
+
+Loopback refers to the machine running the client. For a VM or another computer, forward the gateway over a private tunnel to the same loopback port or configure HTTPS for all clients. Keep the mailbox on the server host.
 
 ## Connect two devices
 
@@ -101,7 +112,7 @@ cargo run --manifest-path ../libelsewire/Cargo.toml --locked --bin auth --target
 
 1. Pause clients. From the 0.3.0 checkout with the original settings, run `docker compose stop`. Stop any separate writers too.
 2. Back up the stopped PostgreSQL volume and the **entire** `EW_STATE` directory together, including object data and the matching Identity encryption key. Preserve permissions, ownership, configuration and old binaries. Verify the backup can be restored.
-3. Clone the six v0.4.0 repositories in a new directory using only the first command block in [Start](#start). Keep the original Compose project name, volume, absolute state path, instance name, user IDs, ports and authentication settings. Confirm the volume and key match the existing instance. **Do not run any initialization scripts.**
+3. Clone Standalone v0.5.0 and the five v0.4.0 dependencies in a new directory using only the first command block in [Start](#start). Keep the original Compose project name, volume, absolute state path, instance name, user IDs, ports and authentication settings. Confirm the volume and key match the existing instance. **Do not run any initialization scripts.**
 4. In the new Standalone checkout, build all services into a fresh directory and start the stack.
 
 ```sh
@@ -172,8 +183,8 @@ Use `docker compose down` with the same project and overlay list to stop the sta
 
 For setup changes, include your host and Compose versions and the verification steps you ran in the pull request.
 
-For vulnerabilities, use **Security → Report a vulnerability** on GitHub if available. Otherwise, request a private contact from the maintainers without disclosing details publicly.
+[Report vulnerabilities privately](https://github.com/elsewire/.github/security/advisories/new). Keep sensitive details out of public issues.
 
 ## License
 
-Code uses [AGPL-3.0-only](LICENSE). Documentation uses [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Elsewire branding is reserved.
+Elsewire is a project by **Zero HQ**. Code uses [AGPL-3.0-only](LICENSE). Documentation uses [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Elsewire branding is reserved.
