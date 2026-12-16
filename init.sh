@@ -39,3 +39,4 @@ done
 # Both ancestor directories remain mode 0700 on the host.
 chmod 444 keys/init.sql keys/postgres
 "$script_dir/init-media.sh"
+"$script_dir/init-auth.sh"

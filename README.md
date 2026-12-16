@@ -1,10 +1,10 @@
 # Elsewire Standalone
 
-Self-host Elsewire 0.2.0 on Linux with Docker Compose. Sign up by email, find a profile and exchange messages and files across devices. This source preview includes a private S3-compatible store and a local test mailbox.
+Self-host Elsewire 0.3.0 on Linux with Docker Compose. Sign up by email or with an encrypted key file, find a profile and exchange messages and files across devices. This source preview includes a private S3-compatible store and a local test mailbox.
 
 **Use synthetic accounts and files on a private host.** The operator can read messages and attachments. Anyone with local access to Mailpit can read verification codes. Keep the ports on loopback. This setup is for testing.
 
-[Upgrade from 0.1.0](#upgrade-from-010) · [Build for Android](https://github.com/elsewire/android/tree/v0.2.0) · [Release notes and revisions](https://github.com/elsewire/standalone/releases/tag/v0.2.0)
+[Upgrade from 0.2.0](#upgrade-from-020) · [Build for Android](https://github.com/elsewire/android/tree/v0.3.0) · [Release notes](https://github.com/elsewire/standalone/releases/tag/v0.3.0) · [Component revisions](https://github.com/elsewire/standalone/releases/download/v0.3.0/components.json)
 
 ## Start
 
@@ -14,7 +14,7 @@ Start in a new directory. Keep the six checkouts side by side. Stop if any comma
 
 ```sh
 for repo in standalone protocol server-core server-identity server-messaging libelsewire; do
-  git clone --branch v0.2.0 "https://github.com/elsewire/$repo.git" || break
+  git clone --branch v0.3.0 "https://github.com/elsewire/$repo.git" || break
 done
 cd standalone
 ```
@@ -25,7 +25,7 @@ Choose an unused project name starting with `elsewire-` and fresh state and bina
 export COMPOSE_PROJECT_NAME=elsewire-lab
 export EW_UID="$(id -u)" EW_GID="$(id -g)"
 lab_root=$(cd .. && pwd -P)
-export EW_STATE="$lab_root/lab-state" EW_BIN="$lab_root/lab-bin-0.2.0"
+export EW_STATE="$lab_root/lab-state" EW_BIN="$lab_root/lab-bin-0.3.0"
 export EW_INSTANCE=elsewire.test
 ./init.sh
 ./build.sh
@@ -34,11 +34,27 @@ docker compose up -d --wait
 curl --fail http://127.0.0.1:18080/healthz
 ```
 
-`init.sh` creates a new private state directory and calls `init-media.sh` automatically. Keep this directory out of version control. It contains the development CA keys, service credentials and SeaweedFS data. Core presents a client certificate to the two private services. Recreate disposable labs before the 90-day service certificates expire.
+`init.sh` creates a new private state directory and runs both `init-media.sh` and `init-auth.sh`. Keep this directory out of version control. It contains the development CA keys, service credentials, TOTP encryption key and SeaweedFS data. Core presents a client certificate to the two private services. Recreate disposable labs before the 90-day service certificates expire.
 
 PostgreSQL uses a project volume and two databases with separate logins. Bootstrap runs only on an empty volume. The `objects` service creates the private `elsewire` bucket. Only Messaging shares its internal network. Keep the same project, state directory, instance name and volume on restart.
 
 The gateway health endpoint checks Core liveness. Use the [exchange test](#verify) to verify downstream services. For startup failures, check `docker compose ps -a`, confirm that ports 18080 and 18025 are free and check that `objects` can write to `$EW_STATE/media/data`.
+
+## Authentication
+
+Set `EW_PUBLIC_ORIGIN` to the exact origin clients use, without a path or trailing slash. Compose defaults to `http://127.0.0.1:$EW_PORT` with port `18080` if unset. Use the same address on every device. Key files are bound to the origin and instance, so switching from an IP address to a hostname can prevent sign-in.
+
+Keep `$EW_STATE/identity/totp.key` private. Identity reads it through `EW_TOTP_KEY_FILE` at `/config/totp.key`. Provisioning installs 32 random bytes as 64 lowercase hex characters and one newline, atomically and without overwriting an existing file. **Restore the original key with the database and use it on every Identity replica.** A replacement cannot decrypt existing authenticator secrets.
+
+### Passkeys
+
+Leave both passkey variables empty in the loopback lab. An HTTPS deployment needs all three steps below.
+
+- Set `EW_PASSKEY_RP_ID` to the exact DNS hostname in `EW_PUBLIC_ORIGIN`, without a scheme or port.
+- Set `EW_ANDROID_ORIGIN` to `android:apk-key-hash:` followed by the unpadded base64url SHA-256 digest of the installed app's signing certificate.
+- Serve Digital Asset Links at `/.well-known/assetlinks.json` on that host. Associate the installed package and signing certificate with `delegate_permission/common.get_login_creds`. Use a compatible Credential Manager provider on Android 9 or later.
+
+A virtual authenticator test checks registration and signature verification with simulated credential selection. Discovery and sign-in with a real Android provider remain unverified.
 
 ## Connect two devices
 
@@ -48,7 +64,7 @@ For each Android emulator or dedicated USB debug device, replace `SERIAL` with i
 adb -s SERIAL reverse tcp:18080 tcp:18080
 ```
 
-1. Enter `http://127.0.0.1:18080` in the [Android client](https://github.com/elsewire/android/tree/v0.2.0). Register two test accounts with disposable passwords. Retrieve each code from [Mailpit](http://127.0.0.1:18025) on the host.
+1. Enter `http://127.0.0.1:18080` in the [Android client](https://github.com/elsewire/android/tree/v0.3.0). Register two test accounts with disposable passwords. Retrieve each code from [Mailpit](http://127.0.0.1:18025) on the host.
 2. Find the other account by its exact username. Send a message, then tap the paperclip and choose a nonempty file. Media travels as a document without an inline preview.
 3. Bring the other app to the foreground. Tap the attachment to save a copy. To check a new session, sign in to either account on another device and save the same file.
 4. After testing, remove each mapping with `adb -s SERIAL reverse --remove tcp:18080`.
@@ -65,34 +81,38 @@ export EW_EXCHANGE="$PWD/target/debug/exchange"
 python3 verify.py
 ```
 
-The test enrolls three synthetic accounts and retries a message and a two-chunk upload after lost acknowledgements. It restarts Messaging, downloads matching bytes through new sender and recipient sessions and checks that the third account gets `not_found`. It also checks offline recovery and scans captured logs and counters for test data.
+The exchange test enrolls three synthetic accounts and retries a message and a two-chunk upload after lost acknowledgements. It restarts Messaging, downloads matching bytes through new sender and recipient sessions and checks that the third account gets `not_found`. It also checks offline recovery and scans captured logs and counters for test data.
 
 - To test quota enforcement, export `EW_MEDIA_QUOTA_BYTES=300000` **before** starting a fresh lab. Run `python3 verify.py --check-quota` in place of the last command. A second upload exceeds the quota by one byte.
 - To test throttling, wait at least 60 seconds without traffic and run `python3 limits.py` once. The ninth email challenge must fail.
 - For dashboard and notification tests, see the [monitoring setup](monitoring/README.md).
 
-## Upgrade from 0.1.0
-
-This upgrade adds object storage and changes the Messaging schema. **Do not use `upgrade.py` for this migration.** Plan downtime and test recovery on a disposable copy first.
-
-1. Pause all clients. From the 0.1.0 checkout with the original project and settings, run `docker compose stop`. Stop any separate Messaging deployment too. Confirm that no writers remain.
-2. Back up the stopped PostgreSQL volume and the entire `EW_STATE` directory together. Preserve ownership and permissions. Keep the matching 0.1.0 configuration, binaries and project name. Verify the backup before proceeding.
-3. Check out the six v0.2.0 repositories as in [Start](#start) in a new parent directory. In the new Standalone checkout, keep the original `COMPOSE_PROJECT_NAME`, `EW_STATE`, `EW_INSTANCE`, user IDs and ports. Confirm the project still points to the original database volume. Choose a fresh binary path. Skip `init.sh`.
-4. Build the new servers and run `init-media.sh` **once** against the existing state. Start the entire stack so Compose creates the storage service and connects Messaging. Messaging applies the migration at startup.
+To check authentication independently, run this against the default disposable loopback lab. The harness registers a key account, signs in from a second device, enrolls an authenticator, checks replay rejection and waits for a fresh code.
 
 ```sh
-export EW_BIN="$(cd .. && pwd -P)/lab-bin-0.2.0"
+cargo run --manifest-path ../libelsewire/Cargo.toml --locked --bin auth --target-dir "$PWD/target" -- http://127.0.0.1:18080
+```
+
+## Upgrade from 0.2.0
+
+**Plan downtime.** Identity migrates its database at startup. Do not use `upgrade.py` for this change. For 0.1.0, complete the [0.2.0 media migration](https://github.com/elsewire/standalone/tree/v0.2.0#upgrade-from-010) first.
+
+1. Pause clients. From the 0.2.0 checkout with the original settings, run `docker compose stop`. Stop any separate writers too.
+2. Back up the stopped PostgreSQL volume and the **entire** `EW_STATE` directory together. Preserve ownership, permissions, configuration, project name and previous binaries. Verify the recovery point before proceeding.
+3. Clone the six v0.3.0 repositories in a new parent directory as in [Start](#start). Keep the original `COMPOSE_PROJECT_NAME`, `EW_STATE`, `EW_INSTANCE`, user IDs and ports. Confirm the project points to the original database volume. Check [the public origin](#authentication).
+4. From the new Standalone checkout, build into a fresh directory and run `./init-auth.sh` **once** against the existing state. Skip `init.sh` and `init-media.sh`.
+
+```sh
+export EW_BIN="$(cd .. && pwd -P)/lab-bin-0.3.0"
 ./build.sh &&
-  ./init-media.sh &&
+  ./init-auth.sh &&
   docker compose config -q &&
   docker compose up -d --wait
 ```
 
-If storage initialization succeeded but startup failed, inspect the services and retry the Compose steps only. Never replace an existing media directory.
+If provisioning succeeded but startup failed, inspect the services and retry only the Compose steps. Never replace the key. Verify an existing session, history and attachment download. Update clients and sign in again to bind each device before enabling a second factor. Take a new backup including the key.
 
-Update **every client session before sending files**. Confirm that previous text conversations are intact, then exchange a file and check it from a second session. A 0.1.0 client can stop synchronizing on a message with an empty caption. Client snapshots also upgrade in one direction.
-
-To return to 0.1.0, stop the new stack and restore the complete pre-upgrade recovery point with its matching binaries and configuration. Old Messaging binaries refuse the upgraded schema. A restore loses writes made since the backup.
+To return to 0.2.0, stop all writers and restore the complete pre-upgrade recovery point with its matching binaries and configuration. This discards writes made after the backup.
 
 ## Switch compatible binaries
 
@@ -114,7 +134,7 @@ A failed switch attempts to restore and verify the previous binaries. The comman
 
 - If recovery is unverified, inspect `docker compose ps -a` with the original settings. After confirming database and state compatibility, run `EW_BIN="$previous" docker compose up -d --no-deps --force-recreate --pull never --wait --wait-timeout 90 identity messaging core`. Check the gateway and set `EW_BIN` to the verified release.
 - To revert a healthy deployment while the previous release is still compatible, run `python3 -B upgrade.py "$previous" && export EW_BIN="$previous"`.
-- To test provisioning, build and rollback offline, run `python3 -B -m unittest -v test_media test_upgrade`.
+- To test provisioning, build and rollback offline, run `python3 -B -m unittest -v test_auth test_media test_upgrade`.
 
 ## Move messaging
 

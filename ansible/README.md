@@ -26,7 +26,7 @@ ansible-playbook -i localhost, ansible/local.yaml -e "ew_start=$COMPOSE_PROJECT_
 
 The second command can start or recreate containers. Omitting `ew_start` always selects review mode. A mismatched project fails before execution. Compose reconciles existing containers and waits up to 90 seconds. Artifact labels trigger recreation when a binary or Caddyfile changes at the same path. An unchanged deployment should reuse its containers. Continue with the application checks in the standalone guide. Startup alone cannot demonstrate successful registration or delivery.
 
-Use this same playbook for subsequent reconciliations. Plain Compose runs omit the revision labels and can recreate containers. Keep matching binaries, state, object storage and database together. Handle certificate rotation separately. Follow the [migration guide](../README.md#upgrade-from-010) before starting 0.2.0 on a 0.1.0 lab.
+Use this same playbook for subsequent reconciliations. Plain Compose runs omit the revision labels and can recreate containers. Keep matching binaries, state, object storage and database together. Handle certificate rotation separately. Follow the [migration guide](../README.md#upgrade-from-020) before starting 0.3.0 on an existing lab.
 
 ## Review a potential host split
 
