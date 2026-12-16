@@ -69,15 +69,44 @@ services:
     volumes:
       - ${EW_STATE:?}/identity:/config:ro
       - ${EW_BIN:?}/server-identity:/srv/service:ro
+  objects:
+    image: chrislusf/seaweedfs:3.96@sha256:a35a92243aefd043b974ec3ebcc0e9511efb49894339f6c1ece087b44eb52b3b
+    user: "${EW_UID:?}:${EW_GID:?}"
+    entrypoint: ["/bin/sh", "/config/objects.sh"]
+    working_dir: /data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp]
+    environment:
+      GOMAXPROCS: 2
+    volumes:
+      - ./objects.sh:/config/objects.sh:ro
+      - ${EW_STATE:?}/media/s3.json:/config/s3.json:ro
+      - ${EW_STATE:?}/media/data:/data
+    networks: [objects]
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8333/status >/dev/null && wget -qO- http://127.0.0.1:8888/buckets/elsewire/ >/dev/null"]
+      start_period: 60s
   messaging:
     <<: *service
-    networks: [messaging, data]
+    networks: [messaging, data, objects]
     depends_on:
+      objects: {condition: service_healthy}
       db: {condition: service_healthy}
     environment:
       <<: *env
       DATABASE_URL_FILE: /config/database
+      EW_S3_ENDPOINT: http://objects:8333
+      EW_S3_REGION: us-east-1
+      EW_S3_BUCKET: elsewire
+      EW_S3_ACCESS_KEY_FILE: /media/access
+      EW_S3_SECRET_KEY_FILE: /media/secret
+      EW_MEDIA_QUOTA_BYTES: ${EW_MEDIA_QUOTA_BYTES:-50000000000}
+      EW_MEDIA_FILE_BYTES: ${EW_MEDIA_FILE_BYTES:-2000000000}
     volumes:
+      - ${EW_STATE:?}/media/client:/media:ro
       - ${EW_STATE:?}/messaging:/config:ro
       - ${EW_BIN:?}/server-messaging:/srv/service:ro
   core:
@@ -110,6 +139,7 @@ volumes:
   pg:
 networks:
   data: {internal: true}
+  objects: {internal: true}
   mail: {}
   identity: {internal: true}
   messaging: {internal: true}

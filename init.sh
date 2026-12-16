@@ -2,6 +2,7 @@
 # Generate a new instance once. Never replace database credentials in place.
 set -eu
 umask 077
+script_dir=$(cd "$(dirname "$0")" && pwd -P)
 : "${EW_STATE:?set EW_STATE to a new absolute directory}"
 case "$EW_STATE" in /*) ;; *) echo "Use an absolute EW_STATE" >&2; exit 1;; esac
 mkdir -m 700 "$EW_STATE"
@@ -37,3 +38,4 @@ done
 # Only these individual files are mounted into PostgreSQL with its own UID.
 # Both ancestor directories remain mode 0700 on the host.
 chmod 444 keys/init.sql keys/postgres
+"$script_dir/init-media.sh"
