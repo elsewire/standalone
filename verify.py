@@ -75,9 +75,14 @@ def verify(quota=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--community", action="store_true",
+                        help="also check group and channel roles with three more test accounts")
     parser.add_argument("--check-quota", action="store_true",
                         help=f"test a fresh {LAB_QUOTA_BYTES}-byte lab quota")
     args = parser.parse_args()
     if args.check_quota and os.getenv("EW_MEDIA_QUOTA_BYTES") != str(LAB_QUOTA_BYTES):
         parser.error(f"Set EW_MEDIA_QUOTA_BYTES={LAB_QUOTA_BYTES} before starting a fresh lab")
     verify(LAB_QUOTA_BYTES if args.check_quota else None)
+    if args.community:
+        sp.run([os.environ["EW_EXCHANGE"], gateway, mailbox, "--community"],
+               check=True, timeout=180)
