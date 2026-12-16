@@ -25,9 +25,12 @@ def check_path(path, *, directory=False, private=False):
         require(info.st_size > 0, f"Empty file: {path.name}")
 
 
-def digest(path):
+def artifact_override(path):
+    # A bind mount can still refer to the old inode after atomic replacement.
+    # A changed label lets Compose recreate just the affected service.
     with path.open("rb") as artifact:
-        return hashlib.file_digest(artifact, "sha256").hexdigest()
+        digest = hashlib.file_digest(artifact, "sha256").hexdigest()
+    return {"labels": {"org.elsewire.artifact": digest}}
 
 
 def main():
@@ -43,11 +46,16 @@ def main():
     binaries = Path(os.getenv("EW_BIN", ""))
     check_path(state, directory=True, private=True)
     check_path(binaries, directory=True)
-    for folder in ("keys", "core", "identity", "messaging"):
+    for folder in ("keys", "core", "identity", "messaging", "media", "media/client", "media/data"):
         check_path(state / folder, directory=True, private=True)
     for name in ("init.sql", "postgres"):
         check_path(state / "keys" / name)
-    services = {}
+    for name in ("s3.json", "client/access", "client/secret"):
+        check_path(state / "media" / name, private=True)
+    services = {
+        "objects": artifact_override(Path("objects.sh")),
+        "gateway": artifact_override(Path("Caddyfile")),
+    }
     for service in ("core", "identity", "messaging"):
         for name in ("key.pem", "cert.pem", "ca.pem"):
             check_path(state / service / name, private=True)
@@ -56,10 +64,7 @@ def main():
         binary = binaries / f"server-{service}"
         check_path(binary)
         require(os.access(binary, os.X_OK), f"Not executable: {binary.name}")
-        # Atomic replacement at the same host path leaves an existing bind mount
-        # on its old inode. A changed label lets Compose recreate just this service.
-        services[service] = {"labels": {"org.elsewire.artifact": digest(binary)}}
-    services["gateway"] = {"labels": {"org.elsewire.artifact": digest(Path("Caddyfile"))}}
+        services[service] = artifact_override(binary)
     print(json.dumps({"services": services}))
 
 

@@ -59,19 +59,34 @@ class UpgradeTests(unittest.TestCase):
         self.run = self.enterContext(patch("upgrade.sp.run"))
         self.output = self.enterContext(patch("upgrade.sp.check_output"))
 
-    def live(self, binaries, status="healthy"):
+    def live(self, binaries, status="healthy", *, writable_media=False):
         rows = []
         for service in upgrade.SERVICES:
             mounts = [
                 {"Destination": "/srv/service", "Source": f"{binaries}/server-{service}", "RW": False},
                 {"Destination": "/config", "Source": f"/state/{service}", "RW": False},
             ]
+            if service == "messaging":
+                mounts.append({"Destination": "/media", "Source": "/state/media/client", "RW": writable_media})
             rows.append(f"{service} {status} EW_INSTANCE=elsewire.test {json.dumps(mounts)}")
         return ["a\nb\nc\n", "\n".join(rows)]
 
     def deployments(self):
         return [call.kwargs["env"]["EW_BIN"] for call in self.run.call_args_list
                 if "up" in call.args[0]]
+
+    def test_rejects_mismatched_object_credentials(self):
+        ids, rows = self.live("/old")
+        self.output.side_effect = [ids, rows.replace("/state/media/client", "/other/media/client")]
+        with self.assertRaises(RuntimeError):
+            upgrade.upgrade("/new")
+        self.assertEqual(self.deployments(), [])
+
+    def test_rejects_writable_object_credentials(self):
+        self.output.side_effect = self.live("/old", writable_media=True)
+        with self.assertRaises(RuntimeError):
+            upgrade.upgrade("/new")
+        self.assertEqual(self.deployments(), [])
 
     def test_upgrade_verifies_mounts_and_limits_changes_to_servers(self):
         self.output.side_effect = self.live("/old") + self.live("/new")

@@ -7,7 +7,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     command: ["/srv/service"]
-    networks: [messaging, data]
+    networks: [messaging, data, objects]
     environment:
       EW_INSTANCE: ${EW_INSTANCE:-elsewire.test}
       EW_BIND: 0.0.0.0:8080
@@ -17,10 +17,21 @@ services:
       EW_CA_FILE: /config/ca.pem
       DATABASE_URL_FILE: /config/database
       TOKIO_WORKER_THREADS: 2
+      EW_S3_ENDPOINT: http://objects:8333
+      EW_S3_REGION: us-east-1
+      EW_S3_BUCKET: elsewire
+      EW_S3_ACCESS_KEY_FILE: /media/access
+      EW_S3_SECRET_KEY_FILE: /media/secret
+      EW_MEDIA_QUOTA_BYTES: ${EW_MEDIA_QUOTA_BYTES:-50000000000}
+      EW_MEDIA_FILE_BYTES: ${EW_MEDIA_FILE_BYTES:-2000000000}
     volumes:
+      - ${EW_STATE:?}/media/client:/media:ro
       - ${EW_STATE:?}/messaging:/config:ro
       - ${EW_BIN:?}/server-messaging:/srv/service:ro
 networks:
+  objects:
+    external: true
+    name: ${EW_PRIMARY:?}_objects
   data:
     external: true
     name: ${EW_PRIMARY:?}_data
