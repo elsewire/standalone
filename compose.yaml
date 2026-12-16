@@ -65,6 +65,10 @@ services:
       <<: *env
       DATABASE_URL_FILE: /config/database
       EW_SMTP_ADDR: mailpit:1025
+      EW_PUBLIC_ORIGIN: ${EW_PUBLIC_ORIGIN:-http://127.0.0.1:${EW_PORT:-18080}}
+      EW_TOTP_KEY_FILE: /config/totp.key
+      EW_PASSKEY_RP_ID: ${EW_PASSKEY_RP_ID:-}
+      EW_ANDROID_ORIGIN: ${EW_ANDROID_ORIGIN:-}
       EW_MAIL_FROM: accounts@elsewire.test
     volumes:
       - ${EW_STATE:?}/identity:/config:ro
