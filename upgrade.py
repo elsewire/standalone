@@ -49,14 +49,17 @@ def verify_live(compose, env):
     rows = sp.check_output([*DOCKER, "inspect", "--format", fields, *ids], env=env,
                            timeout=15, text=True)
     ready = set()
+    state = Path(env["EW_STATE"])
+    binaries = Path(env["EW_BIN"])
     for row in rows.splitlines():
         service, status, instance, mounts = row.split(" ", 3)
         if instance != "EW_INSTANCE=" + (env.get("EW_INSTANCE") or "elsewire.test"):
             raise RuntimeError("EW_INSTANCE differs from the running deployment")
         sources = {m["Destination"]: m["Source"] for m in json.loads(mounts) if not m["RW"]}
-        if (status == "healthy"
-                and sources.get("/srv/service") == str(Path(env["EW_BIN"]) / f"server-{service}")
-                and sources.get("/config") == str(Path(env["EW_STATE"]) / service)):
+        required = {"/srv/service": binaries / f"server-{service}", "/config": state / service}
+        if service == "messaging":
+            required["/media"] = state / "media/client"
+        if status == "healthy" and all(sources.get(dst) == str(src) for dst, src in required.items()):
             ready.add(service)
     if ready != set(SERVICES):
         raise RuntimeError("Check server health and the active EW_BIN and EW_STATE paths")

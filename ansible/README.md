@@ -1,4 +1,4 @@
-# Operate a local Awakening lab
+# Operate a local Elsewire lab
 
 This playbook checks an existing staged release on the controller. Startup is opt-in. It uses the local Docker Engine socket at `/var/run/docker.sock` and the base Compose file. It never builds images, initializes credentials, contacts an SSH host or configures networking. The optional WireGuard review is offline.
 
@@ -13,7 +13,7 @@ ansible-playbook -i localhost, ansible/local.yaml --syntax-check
 ansible-playbook -i localhost, ansible/local.yaml --check
 ```
 
-The check validates local ownership, permissions and required files, hashes the staged binaries and Caddyfile, and validates Compose interpolation. It does not read key or password contents. It does not verify certificate lifetimes, database contents, image availability or live health.
+The check validates local ownership, permissions and required files, including private media storage. It hashes the staged binaries, Caddyfile and `objects.sh`, then validates Compose interpolation. It does not read key or password contents. It does not verify certificate lifetimes, database or bucket contents, image availability or live health.
 
 ## Start only an authorized local project
 
@@ -26,7 +26,7 @@ ansible-playbook -i localhost, ansible/local.yaml -e "ew_start=$COMPOSE_PROJECT_
 
 The second command can start or recreate containers. Omitting `ew_start` always selects review mode. A mismatched project fails before execution. Compose reconciles existing containers and waits up to 90 seconds. Artifact labels trigger recreation when a binary or Caddyfile changes at the same path. An unchanged deployment should reuse its containers. Continue with the application checks in the standalone guide. Startup alone cannot demonstrate successful registration or delivery.
 
-Use this same playbook for subsequent reconciliations. Plain Compose runs omit the revision labels and can recreate containers. Keep matching binaries, state and database together. Handle certificate rotation separately. Use the base project's documented stop and rollback procedure and preserve the database volume.
+Use this same playbook for subsequent reconciliations. Plain Compose runs omit the revision labels and can recreate containers. Keep matching binaries, state, object storage and database together. Handle certificate rotation separately. Follow the [migration guide](../README.md#upgrade-from-010) before starting 0.2.0 on a 0.1.0 lab.
 
 ## Review a potential host split
 

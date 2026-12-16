@@ -1,4 +1,5 @@
 """Run only on a disposable local stack. Restarts the messaging process."""
+import argparse
 import os
 from pathlib import Path
 import subprocess as sp
@@ -7,6 +8,7 @@ import time
 from urllib.request import build_opener, ProxyHandler
 
 compose = ["docker", "compose"]
+LAB_QUOTA_BYTES = 300_000
 gateway = "http://127.0.0.1:" + os.getenv("EW_PORT", "18080")
 mailbox = "http://127.0.0.1:" + os.getenv("EW_MAIL_PORT", "18025")
 opener = build_opener(ProxyHandler({}))
@@ -31,12 +33,14 @@ def ready():
     raise RuntimeError("Gateway failed to start")
 
 
-def verify():
+def verify(quota=None):
     ready()
     with tempfile.TemporaryDirectory() as work:
         path = Path(work) / "telemetry"
-        with sp.Popen([os.environ["EW_EXCHANGE"], gateway, mailbox, "--pause", "--logs", str(path), "--capture"],
-                      stdin=sp.PIPE, stdout=sp.PIPE, text=True) as test:
+        command = [os.environ["EW_EXCHANGE"], gateway, mailbox, "--pause", "--logs", str(path), "--capture"]
+        if quota is not None:
+            command.extend(["--quota-bytes", str(quota)])
+        with sp.Popen(command, stdin=sp.PIPE, stdout=sp.PIPE, text=True) as test:
             try:
                 for line in test.stdout:
                     if line.strip() == "CAPTURE":
@@ -70,4 +74,10 @@ def verify():
 
 
 if __name__ == "__main__":
-    verify()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check-quota", action="store_true",
+                        help=f"test a fresh {LAB_QUOTA_BYTES}-byte lab quota")
+    args = parser.parse_args()
+    if args.check_quota and os.getenv("EW_MEDIA_QUOTA_BYTES") != str(LAB_QUOTA_BYTES):
+        parser.error(f"Set EW_MEDIA_QUOTA_BYTES={LAB_QUOTA_BYTES} before starting a fresh lab")
+    verify(LAB_QUOTA_BYTES if args.check_quota else None)
