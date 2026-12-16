@@ -1,0 +1,4 @@
+# Test-only observer. Do not expose the admin routes through the gateway.
+services:
+  gateway:
+    networks: [edge, identity, messaging]

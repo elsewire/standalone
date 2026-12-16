@@ -1,0 +1,15 @@
+{
+    admin off
+    auto_https off
+}
+:8080 {
+    handle /v1 {
+        reverse_proxy core:8080 {
+            header_up X-Real-IP {remote_host}
+        }
+    }
+    handle /healthz {
+        reverse_proxy core:9090
+    }
+    respond 404
+}

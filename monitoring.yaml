@@ -1,0 +1,84 @@
+# Optional, ephemeral observability for an isolated development instance.
+x-private: &private
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  read_only: true
+  networks: [monitor]
+  environment:
+    GOMAXPROCS: "2"
+
+services:
+  vm:
+    <<: *private
+    image: victoriametrics/victoria-metrics:v1.158.0@sha256:ba4d76cc1259e3cd11333778b303a9ba3e0929c7d6331888596abb056b31e4af
+    user: "65534:65534"
+    networks: [monitor, identity, messaging]
+    tmpfs: ["/data:uid=65534,gid=65534,size=256m"]
+    volumes:
+      - ./monitoring/scrape.yaml:/etc/elsewire/scrape.yaml:ro
+    command:
+      - -storageDataPath=/data
+      - -retentionPeriod=1d
+      - -storage.minFreeDiskSpaceBytes=16777216
+      - -memory.allowedBytes=64MB
+      - -promscrape.config=/etc/elsewire/scrape.yaml
+      - -search.latencyOffset=1s
+
+  loki:
+    <<: *private
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+    user: "10001:10001"
+    tmpfs: ["/tmp:uid=10001,gid=10001,size=256m"]
+    volumes:
+      - ./monitoring/loki.yaml:/etc/elsewire/loki.yaml:ro
+    command: ["-config.file=/etc/elsewire/loki.yaml"]
+
+  alert-sink:
+    <<: *private
+    image: python:3.14.11-alpine@sha256:f7fe79c2ed17558835aaeeaa1a5236a14834ce5341bd1ef89d93646b9feaa7b3
+    user: "65534:65534"
+    command: ["python", "-B", "/monitor/sink.py"]
+    volumes:
+      - ./monitoring:/monitor:ro
+
+  vmalert:
+    <<: *private
+    image: victoriametrics/vmalert:v1.158.0@sha256:1c6ba1e3f3e627f8220f5e694ee15882958c0369b14bf2affc0d5058479950f1
+    user: "65534:65534"
+    volumes:
+      - ./monitoring/rules.yaml:/etc/elsewire/rules.yaml:ro
+    command:
+      - -datasource.url=http://vm:8428
+      - -notifier.url=http://alert-sink:8080
+      - -rule=/etc/elsewire/rules.yaml
+      - -rule.evalDelay=3s
+      - -rule.resendDelay=30s
+
+  grafana:
+    <<: *private
+    image: grafana/grafana:13.2.8@sha256:21cd774902828eb975f41b9364031b109bddd60f497f7372162eb7727aaccbc4
+    networks: [monitor, dashboard]
+    ports: ["127.0.0.1:${EW_GRAFANA_PORT:-13000}:3000"]
+    tmpfs: ["/var/lib/grafana:uid=472,gid=0,size=96m", "/tmp:uid=472,gid=0,size=32m"]
+    environment:
+      GOMAXPROCS: "2"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_LOG_MODE: console
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/elsewire/awakening.json
+    volumes:
+      - ./monitoring/sources.yaml:/etc/grafana/provisioning/datasources/elsewire.yaml:ro
+      - ./monitoring/provider.yaml:/etc/grafana/provisioning/dashboards/elsewire.yaml:ro
+      - ./monitoring/awakening.json:/etc/elsewire/awakening.json:ro
+
+networks:
+  monitor: {internal: true}
+  dashboard: {}

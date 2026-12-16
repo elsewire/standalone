@@ -1,0 +1,32 @@
+{
+  "core": {
+    "address": "10.70.0.1",
+    "public_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "peer_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "allowed_ips": ["10.70.0.2/32"],
+    "wireguard_interface": "wg-lab",
+    "route_interface": "wg-lab",
+    "handshake_epoch": 0
+  },
+  "messaging": {
+    "address": "10.70.0.2",
+    "public_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "peer_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "allowed_ips": ["10.70.0.1/32"],
+    "wireguard_interface": "wg-lab",
+    "route_interface": "wg-lab",
+    "handshake_epoch": 0
+  },
+  "messaging_tls": {
+    "hostname": "messaging.lab.test",
+    "resolved_address": "10.70.0.2",
+    "certificate_dns": ["messaging.lab.test"],
+    "client_certificate_required": true
+  },
+  "postgres_tls": {
+    "hostname": "postgres.lab.test",
+    "resolved_address": "10.70.0.1",
+    "certificate_dns": ["postgres.lab.test"],
+    "sslmode": "verify-full"
+  }
+}

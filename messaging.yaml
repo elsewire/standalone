@@ -1,0 +1,29 @@
+# Second Compose project on the same machine, for a service-boundary drill.
+services:
+  messaging:
+    image: ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+    user: "${EW_UID:?}:${EW_GID:?}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: ["/srv/service"]
+    networks: [messaging, data]
+    environment:
+      EW_INSTANCE: ${EW_INSTANCE:-elsewire.test}
+      EW_BIND: 0.0.0.0:8080
+      EW_ADMIN_BIND: 0.0.0.0:9090
+      EW_CERT_FILE: /config/cert.pem
+      EW_KEY_FILE: /config/key.pem
+      EW_CA_FILE: /config/ca.pem
+      DATABASE_URL_FILE: /config/database
+      TOKIO_WORKER_THREADS: 2
+    volumes:
+      - ${EW_STATE:?}/messaging:/config:ro
+      - ${EW_BIN:?}/server-messaging:/srv/service:ro
+networks:
+  data:
+    external: true
+    name: ${EW_PRIMARY:?}_data
+  messaging:
+    external: true
+    name: ${EW_PRIMARY:?}_messaging

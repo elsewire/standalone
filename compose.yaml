@@ -1,0 +1,116 @@
+x-health: &health
+  interval: 30s
+  timeout: 3s
+  start_period: 30s
+  start_interval: 1s
+  retries: 3
+
+x-service: &service
+  image: ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+  user: "${EW_UID:?}:${EW_GID:?}"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  command: ["/srv/service"]
+  healthcheck:
+    <<: *health
+    # The pinned Ubuntu image includes Bash. Check HTTP status because both
+    # private services can accept connections while the database is unavailable.
+    test:
+      - CMD
+      - /bin/bash
+      - -ec
+      - |
+        exec 3<>/dev/tcp/127.0.0.1/9090
+        printf 'GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+        read -r proto status rest <&3
+        test "$$status" = 200
+  environment: &env
+    EW_INSTANCE: ${EW_INSTANCE:-elsewire.test}
+    EW_BIND: 0.0.0.0:8080
+    EW_ADMIN_BIND: 0.0.0.0:9090
+    EW_CERT_FILE: /config/cert.pem
+    EW_KEY_FILE: /config/key.pem
+    EW_CA_FILE: /config/ca.pem
+    TOKIO_WORKER_THREADS: 2
+
+services:
+  db:
+    image: postgres:18-alpine@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/password
+    command: ["postgres", "-c", "log_parameter_max_length_on_error=0", "-c", "log_min_error_statement=panic"]
+    volumes:
+      - pg:/var/lib/postgresql
+      - ${EW_STATE:?}/keys/postgres:/run/secrets/password:ro
+      - ${EW_STATE:?}/keys/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      <<: *health
+      start_period: 50s
+    networks: [data]
+  mailpit:
+    image: axllent/mailpit:v1.27@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
+    environment:
+      MP_QUIET: "true"
+    ports: ["127.0.0.1:${EW_MAIL_PORT:-18025}:8025"]
+    networks: [mail]
+  identity:
+    <<: *service
+    networks: [identity, data, mail]
+    depends_on:
+      db: {condition: service_healthy}
+      mailpit: {condition: service_started}
+    environment:
+      <<: *env
+      DATABASE_URL_FILE: /config/database
+      EW_SMTP_ADDR: mailpit:1025
+      EW_MAIL_FROM: accounts@elsewire.test
+    volumes:
+      - ${EW_STATE:?}/identity:/config:ro
+      - ${EW_BIN:?}/server-identity:/srv/service:ro
+  messaging:
+    <<: *service
+    networks: [messaging, data]
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      <<: *env
+      DATABASE_URL_FILE: /config/database
+    volumes:
+      - ${EW_STATE:?}/messaging:/config:ro
+      - ${EW_BIN:?}/server-messaging:/srv/service:ro
+  core:
+    <<: *service
+    networks: [edge, identity, messaging]
+    depends_on:
+      identity: {condition: service_healthy}
+      messaging: {condition: service_healthy}
+    environment:
+      <<: *env
+      EW_TRUST_PROXY: "true"
+      EW_IDENTITY_URL: https://identity:8080
+      EW_MESSAGING_URL: ${EW_MESSAGING_URL:-https://messaging:8080}
+    volumes:
+      - ${EW_STATE:?}/core:/config:ro
+      - ${EW_BIN:?}/server-core:/srv/service:ro
+  gateway:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    networks: [edge]
+    depends_on:
+      core: {condition: service_healthy}
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-T", "2", "-qO-", "http://127.0.0.1:8080/healthz"]
+    ports: ["127.0.0.1:${EW_PORT:-18080}:8080"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    tmpfs: [/data, /config]
+volumes:
+  pg:
+networks:
+  data: {internal: true}
+  mail: {}
+  identity: {internal: true}
+  messaging: {internal: true}
+  edge: {}

@@ -1,0 +1,9 @@
+groups:
+  - name: standalone
+    interval: 10s
+    rules:
+      - alert: ElsewireTest
+        expr: elsewire_test_active{job="route-test"} == 1
+      - alert: ElsewireScrapeDown
+        expr: up{job=~"core|identity|messaging"} == 0
+        for: 30s

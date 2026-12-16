@@ -1,0 +1,309 @@
+{
+  "uid": "ew-awakening",
+  "title": "Elsewire · Awakening",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "10s",
+  "timezone": "browser",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Service scrapes · 1 is healthy",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ew-vm"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=~\"core|identity|messaging|route-test\"}",
+          "legendFormat": "{{job}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ew-vm"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Requests · last 5 min",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ew-vm"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "increase(elsewire_requests_total[5m])",
+          "legendFormat": "All",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ew-vm"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "increase(elsewire_requests_rejected_total[5m])",
+          "legendFormat": "Throttled",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ew-vm"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "increase(elsewire_requests_unavailable_total[5m])",
+          "legendFormat": "Unavailable",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ew-vm"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Registration · last 5 min",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ew-vm"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "increase(elsewire_code_sent_total[5m])",
+          "legendFormat": "Code sent",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ew-vm"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "increase(elsewire_code_failed_total[5m])",
+          "legendFormat": "Code failed",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ew-vm"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "increase(elsewire_signup_success_total[5m])",
+          "legendFormat": "Signed up",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ew-vm"
+          }
+        },
+        {
+          "refId": "D",
+          "expr": "increase(elsewire_signup_failed_total[5m])",
+          "legendFormat": "Signup failed",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ew-vm"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Direct messages · last 5 min",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ew-vm"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "increase(elsewire_messages_accepted_total[5m])",
+          "legendFormat": "Accepted",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ew-vm"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "increase(elsewire_messages_retried_total[5m])",
+          "legendFormat": "Retried",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ew-vm"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "increase(elsewire_messages_delivered_total[5m])",
+          "legendFormat": "Delivered",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ew-vm"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Mean acceptance latency · last 5 min",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ew-vm"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "increase(elsewire_acceptance_microseconds_total[5m]) / increase(elsewire_messages_accepted_total[5m]) / 1000",
+          "legendFormat": "Write latency",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ew-vm"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Mean delivery delay · includes offline time",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ew-vm"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "increase(elsewire_delivery_milliseconds_total[5m]) / increase(elsewire_messages_delivered_total[5m])",
+          "legendFormat": "Delivery delay",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ew-vm"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Local notifications",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "ew-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{job=\"elsewire-alert\"}",
+          "legendFormat": "{{service}} {{status}}",
+          "datasource": {
+            "type": "loki",
+            "uid": "ew-loki"
+          }
+        }
+      ]
+    }
+  ]
+}

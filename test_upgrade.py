@@ -1,0 +1,119 @@
+"""Offline publication and upgrade regressions. No containers are started."""
+
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess as sp
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import upgrade
+
+
+class PublicationTests(unittest.TestCase):
+    def test_partial_build_is_not_published_and_live_set_cannot_be_replaced(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            cargo = root / "cargo"
+            cargo.write_text("""#!/bin/sh
+set -eu
+name=$(basename "$(dirname "$5")")
+if [ "$name" = "${FAIL:-}" ]; then exit 1; fi
+mkdir -p "$CARGO_TARGET_DIR/release"
+echo "$name" > "$CARGO_TARGET_DIR/release/$name"
+""")
+            cargo.chmod(0o755)
+            dest = root / "release"
+            dest.mkdir()
+            env = dict(os.environ, PATH=work + ":" + os.environ["PATH"], EW_BIN=str(dest),
+                       CARGO_TARGET_DIR=str(root / "target"))
+
+            def build(**extra):
+                return sp.run(["./build.sh"], env=env | extra, capture_output=True, text=True)
+
+            failed = build(FAIL="server-messaging")
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertEqual(list(dest.iterdir()), [])
+            self.assertEqual(list(root.glob(".elsewire-build.*")), [])
+            success = build()
+            self.assertEqual(success.returncode, 0, success.stderr)
+            for service in upgrade.SERVICES:
+                artifact = dest / f"server-{service}"
+                self.assertEqual(artifact.read_text(), artifact.name + "\n")
+                self.assertTrue(os.access(artifact, os.X_OK))
+            self.assertIn("fresh EW_BIN", build().stderr)
+            self.assertEqual((dest / "server-core").read_text(), "server-core\n")
+
+
+class UpgradeTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, {
+            "COMPOSE_PROJECT_NAME": "elsewire-example", "EW_BIN": "/old",
+            "EW_STATE": "/state", "COMPOSE_FILE": "compose.yaml:verify.yaml",
+        }, clear=True))
+        self.enterContext(contextlib.redirect_stderr(io.StringIO()))
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        self.run = self.enterContext(patch("upgrade.sp.run"))
+        self.output = self.enterContext(patch("upgrade.sp.check_output"))
+
+    def live(self, binaries, status="healthy"):
+        rows = []
+        for service in upgrade.SERVICES:
+            mounts = [
+                {"Destination": "/srv/service", "Source": f"{binaries}/server-{service}", "RW": False},
+                {"Destination": "/config", "Source": f"/state/{service}", "RW": False},
+            ]
+            rows.append(f"{service} {status} EW_INSTANCE=elsewire.test {json.dumps(mounts)}")
+        return ["a\nb\nc\n", "\n".join(rows)]
+
+    def deployments(self):
+        return [call.kwargs["env"]["EW_BIN"] for call in self.run.call_args_list
+                if "up" in call.args[0]]
+
+    def test_upgrade_verifies_mounts_and_limits_changes_to_servers(self):
+        self.output.side_effect = self.live("/old") + self.live("/new")
+        upgrade.upgrade("/new")
+        self.assertEqual(self.deployments(), ["/new"])
+        command = next(call.args[0] for call in self.run.call_args_list if "up" in call.args[0])
+        self.assertEqual(command[-3:], list(upgrade.SERVICES))
+        for flag in ("--no-deps", "--wait", "verify.yaml", "never"):
+            self.assertIn(flag, command)
+
+    def test_wrong_project_overlay_or_live_directory_never_deploys(self):
+        for key, value in (("COMPOSE_PROJECT_NAME", ""), ("COMPOSE_FILE", "other.yaml")):
+            with patch.dict(os.environ, {key: value}), self.assertRaises(ValueError):
+                upgrade.upgrade("/new")
+        self.run.assert_not_called()
+        self.output.side_effect = self.live("/other")
+        with self.assertRaisesRegex(RuntimeError, "active EW_BIN"):
+            upgrade.upgrade("/new")
+        self.assertEqual(self.deployments(), [])
+
+    def test_instance_change_is_rejected_before_switching(self):
+        self.output.side_effect = self.live("/old")
+        with patch.dict(os.environ, {"EW_INSTANCE": "different.test"}), self.assertRaisesRegex(
+            RuntimeError, "EW_INSTANCE"
+        ):
+            upgrade.upgrade("/new")
+        self.assertEqual(self.deployments(), [])
+
+    def test_unhealthy_target_restores_and_checks_original_binaries(self):
+        self.output.side_effect = self.live("/old") + self.live("/new", "unhealthy") + self.live("/old")
+        with self.assertRaisesRegex(RuntimeError, "restored and healthy"):
+            upgrade.upgrade("/new")
+        self.assertEqual(self.deployments(), ["/new", "/old"])
+
+    def test_timeout_and_failed_rollback_require_operator_recovery(self):
+        self.output.side_effect = self.live("/old")
+
+        def timeout(command, **kwargs):
+            if "up" in command:
+                raise sp.TimeoutExpired(command, 120)
+
+        self.run.side_effect = timeout
+        with self.assertRaisesRegex(RuntimeError, "Recovery unverified"):
+            upgrade.upgrade("/new")
+        self.assertEqual(self.deployments(), ["/new", "/old"])

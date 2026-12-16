@@ -1,0 +1,66 @@
+---
+- name: Review or deploy one local Elsewire lab
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+    project: "{{ lookup('ansible.builtin.env', 'COMPOSE_PROJECT_NAME') }}"
+    compose:
+      - docker
+      - --host
+      - unix:///var/run/docker.sock
+      - compose
+      - --progress
+      - plain
+      - --env-file
+      - /dev/null
+      - --project-name
+      - "{{ project }}"
+      - --file
+      - compose.yaml
+      - --file
+      - "-"
+  tasks:
+    - name: Require a local project and an exact project name for any startup
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'localhost'
+          - ansible_connection == 'local'
+          - project is match('^elsewire-[a-z0-9][a-z0-9_-]*$')
+          - ew_start is not defined or ew_start == project
+          - ew_wireguard is not defined or ew_start is not defined
+        fail_msg: Use localhost and a dedicated elsewire- project. WireGuard checks are review only.
+
+    - name: Validate staged files and compute bind-mount revisions
+      ansible.builtin.command:
+        argv: ["{{ ansible_playbook_python }}", "{{ playbook_dir }}/stage.py"]
+        chdir: "{{ playbook_dir }}/.."
+      register: revision
+      check_mode: false
+      changed_when: false
+
+    - name: Validate Compose interpolation without contacting the engine
+      ansible.builtin.command:
+        argv: "{{ compose + ['config', '--quiet'] }}"
+        chdir: "{{ playbook_dir }}/.."
+        stdin: "{{ revision.stdout }}"
+      check_mode: false
+      changed_when: false
+
+    - name: Check supplied WireGuard evidence offline
+      ansible.builtin.command:
+        argv: ["{{ ansible_playbook_python }}", "{{ playbook_dir }}/wireguard.py", "{{ ew_wireguard }}"]
+      when: ew_wireguard is defined
+      check_mode: false
+      changed_when: false
+
+    - name: Reconcile only the explicitly selected local project with preloaded images
+      ansible.builtin.command:
+        argv: "{{ compose + ['up', '--detach', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '90'] }}"
+        chdir: "{{ playbook_dir }}/.."
+        stdin: "{{ revision.stdout }}"
+      when: ew_start is defined and not ansible_check_mode
+      register: launch
+      changed_when: (launch.stdout + launch.stderr) is search('(?im) (created|recreated|started) *$')
