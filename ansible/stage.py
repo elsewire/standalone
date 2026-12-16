@@ -48,6 +48,7 @@ def main():
     check_path(binaries, directory=True)
     for folder in ("keys", "core", "identity", "messaging", "media", "media/client", "media/data"):
         check_path(state / folder, directory=True, private=True)
+    check_path(state / "identity" / "totp.key", private=True)
     for name in ("init.sql", "postgres"):
         check_path(state / "keys" / name)
     for name in ("s3.json", "client/access", "client/secret"):
