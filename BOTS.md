@@ -1,6 +1,6 @@
 # Elsewire Bot API
 
-A bot has its own local account. It can receive direct cloud text and reply only to accounts that have messaged it first. The instance operator and bot software can read that text. Sending a message allows further replies from that bot. There is no per-contact revocation in 0.9.0.
+A bot has its own local account. It can receive direct cloud text and reply only to accounts that have messaged it first. The instance operator and bot software can read that text. Sending a message allows further replies from that bot. There is no per-contact revocation in 1.0.0.
 
 These 15 methods use Elsewire credentials and URLs. Telegram tokens and clients are incompatible. There are no webhooks, groups, channels, files, Secret Chats, calls or remote peers in this API.
 
@@ -76,6 +76,6 @@ If a read fails after you submit `{"offset":43}`, retry with `{"offset":0}`. You
 A successful call returns HTTP 200 with `{"ok":true,"result":...}`. A rejected call includes the HTTP status as `error_code`, for example `{"ok":false,"error_code":403,"description":"Forbidden"}`.
 
 - Check the body (400), credential (401), ownership, quota or prior contact (403), method or target (404), HTTP verb (405), username or request ID conflict (409), body size (413) or content type (415) before retrying.
-- For rate limits (429) and unavailable services (503), respect `parameters.retry_after` or the `Retry-After` header in seconds. Treat a timeout as an uncertain result. Follow the recovery rules above for token issuance and replies. See [Core limits](https://github.com/elsewire/server-core/tree/v0.9.0#bot-api) when tuning polling.
+- For rate limits (429) and unavailable services (503), respect `parameters.retry_after` or the `Retry-After` header in seconds. Treat a timeout as an uncertain result. Follow the recovery rules above for token issuance and replies. See [Core limits](https://github.com/elsewire/server-core/tree/v1.0.0#bot-api) when tuning polling.
 
 Core allows four seconds for a JSON body and 17 seconds for the request. Both public APIs share 96 simultaneous calls to Messaging. A busy gateway can return 429 with a one-second retry delay. If Messaging is unavailable, `getMe` can still succeed because it needs only Identity. Check delivery with a real message and reply.

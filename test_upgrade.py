@@ -59,8 +59,18 @@ class UpgradeTests(unittest.TestCase):
         self.run = self.enterContext(patch("upgrade.sp.run"))
         self.output = self.enterContext(patch("upgrade.sp.check_output"))
 
-    def live(self, binaries, status="healthy", *, writable_media=False):
+    def live(self, binaries, status="healthy", *, writable_media=False, published=True, **changed):
         rows = []
+        config = {}
+        values = {
+            "EW_INSTANCE": "elsewire.test",
+            "EW_PUBLIC_ORIGIN": "http://127.0.0.1:18080",
+            "EW_PASSKEY_RP_ID": "",
+            "EW_ANDROID_ORIGIN": "",
+            "EW_MEDIA_FILE_BYTES": "2000000000",
+            "EW_MEDIA_QUOTA_BYTES": "50000000000",
+            "EW_MESSAGING_URL": "https://messaging:8080",
+        }
         for service in upgrade.SERVICES:
             mounts = [
                 {"Destination": "/srv/service", "Source": f"{binaries}/server-{service}", "RW": False},
@@ -68,15 +78,25 @@ class UpgradeTests(unittest.TestCase):
             ]
             if service == "messaging":
                 mounts.append({"Destination": "/media", "Source": "/state/media/client", "RW": writable_media})
-            rows.append(f"{service} {status} EW_INSTANCE=elsewire.test {json.dumps(mounts)}")
-        return ["a\nb\nc\n", "\n".join(rows)]
+            keys = upgrade.SETTINGS[service]
+            config[service] = {"environment": {k: changed.get(k, values[k]) for k in keys}}
+            settings = [json.dumps(f"{k}={values[k]}") for k in keys]
+            rows.append("\t".join([service, status, json.dumps(mounts), *settings]))
+        bindings = []
+        for service, key, target, port in (("gateway", "EW_PORT", 8080, "18080"),
+                                            ("mailpit", "EW_MAIL_PORT", 8025, "18025")):
+            config[service] = {"ports": [{"host_ip": "127.0.0.1", "target": target,
+                                          "published": changed.get(key, port)}]}
+            if published and status == "healthy":
+                bindings.append(f"127.0.0.1:{port}\n")
+        return ["a\nb\nc\n", json.dumps({"services": config}), "\n".join(rows), *bindings]
 
     def deployments(self):
         return [call.kwargs["env"]["EW_BIN"] for call in self.run.call_args_list
                 if "up" in call.args[0]]
 
     def test_migration_opens_gateway_last(self):
-        self.output.side_effect = self.live("/old") + self.live("/new") * 2
+        self.output.side_effect = self.live("/old") + self.live("/new", published=False) + self.live("/new")
         upgrade.upgrade("/new", migrate_schema=True)
         calls = [c.args[0] for c in self.run.call_args_list
                  if {"stop", "up"}.intersection(c.args[0])]
@@ -103,15 +123,15 @@ class UpgradeTests(unittest.TestCase):
                              for c in self.run.call_args_list))
 
     def test_failed_post_open_check_closes_gateway_without_downgrade(self):
-        self.output.side_effect = self.live("/old") + self.live("/new") + self.live("/other")
+        self.output.side_effect = self.live("/old") + self.live("/new", published=False) + self.live("/other")
         with self.assertRaisesRegex(RuntimeError, "Gateway stopped"):
             upgrade.upgrade("/new", migrate_schema=True)
         self.assertEqual(self.deployments(), ["/new", "/new"])
         self.assertEqual(self.run.call_args.args[0][-2:], ["stop", "gateway"])
 
     def test_rejects_mismatched_object_credentials(self):
-        ids, rows = self.live("/old")
-        self.output.side_effect = [ids, rows.replace("/state/media/client", "/other/media/client")]
+        ids, config, rows = self.live("/old", published=False)
+        self.output.side_effect = [ids, config, rows.replace("/state/media/client", "/other/media/client")]
         with self.assertRaises(RuntimeError):
             upgrade.upgrade("/new")
         self.assertEqual(self.deployments(), [])
@@ -141,13 +161,31 @@ class UpgradeTests(unittest.TestCase):
             upgrade.upgrade("/new")
         self.assertEqual(self.deployments(), [])
 
-    def test_instance_change_is_rejected_before_switching(self):
-        self.output.side_effect = self.live("/old")
-        with patch.dict(os.environ, {"EW_INSTANCE": "different.test"}), self.assertRaisesRegex(
-            RuntimeError, "EW_INSTANCE"
-        ):
+    def test_setting_changes_are_rejected_before_switching(self):
+        for key in ("EW_INSTANCE", "EW_PUBLIC_ORIGIN", "EW_PASSKEY_RP_ID", "EW_ANDROID_ORIGIN",
+                    "EW_MEDIA_FILE_BYTES", "EW_MEDIA_QUOTA_BYTES", "EW_MESSAGING_URL"):
+            with self.subTest(key=key):
+                self.output.side_effect = self.live("/old", **{key: "changed"})
+                with self.assertRaisesRegex(RuntimeError, key):
+                    upgrade.upgrade("/new", migrate_schema=True)
+                self.assertFalse(any("stop" in c.args[0] for c in self.run.call_args_list))
+                self.assertEqual(self.deployments(), [])
+
+    def test_missing_live_setting_is_not_equivalent_to_empty(self):
+        ids, config, rows = self.live("/old", published=False)
+        self.output.side_effect = [ids, config, rows.replace('\t"EW_ANDROID_ORIGIN="', '')]
+        with self.assertRaisesRegex(RuntimeError, "EW_ANDROID_ORIGIN"):
             upgrade.upgrade("/new")
         self.assertEqual(self.deployments(), [])
+
+    def test_port_changes_are_rejected_even_when_public_origin_matches(self):
+        for key in ("EW_PORT", "EW_MAIL_PORT"):
+            with self.subTest(key=key):
+                self.output.side_effect = self.live("/old", **{key: "18081"})
+                with self.assertRaisesRegex(RuntimeError, key):
+                    upgrade.upgrade("/new", migrate_schema=True)
+                self.assertFalse(any("stop" in c.args[0] for c in self.run.call_args_list))
+                self.assertEqual(self.deployments(), [])
 
     def test_unhealthy_target_restores_and_checks_original_binaries(self):
         self.output.side_effect = self.live("/old") + self.live("/new", "unhealthy") + self.live("/old")
