@@ -38,7 +38,7 @@ def preflight(compose, binaries):
     return env
 
 
-def verify_live(compose, env):
+def verify_servers(compose, env):
     ids = sp.check_output([*compose, "ps", "-q", *SERVICES], env=env, timeout=15, text=True).split()
     if len(ids) != len(SERVICES):
         raise RuntimeError("Expected one running container per server")
@@ -63,6 +63,10 @@ def verify_live(compose, env):
             ready.add(service)
     if ready != set(SERVICES):
         raise RuntimeError("Check server health and the active EW_BIN and EW_STATE paths")
+
+
+def verify_live(compose, env):
+    verify_servers(compose, env)
     sp.run([*compose, "exec", "-T", "gateway", "wget", "-qO-", "-T", "3",
             "http://127.0.0.1:8080/healthz"], env=env, check=True, timeout=10, stdout=sp.DEVNULL)
 
@@ -83,6 +87,8 @@ def migrate(compose, env):
         sp.run([*compose, "stop", "core", "identity", "messaging"],
                env=env, check=True, timeout=90)
         sp.run([*command, *SERVICES], env=env, check=True, timeout=120)
+        # Compose health alone cannot establish which binaries and state are mounted.
+        verify_servers(compose, env)
         sp.run([*command, "gateway"], env=env, check=True, timeout=120)
         verify_live(compose, env)
     except ERRORS as error:

@@ -76,7 +76,7 @@ class UpgradeTests(unittest.TestCase):
                 if "up" in call.args[0]]
 
     def test_migration_opens_gateway_last(self):
-        self.output.side_effect = self.live("/old") + self.live("/new")
+        self.output.side_effect = self.live("/old") + self.live("/new") * 2
         upgrade.upgrade("/new", migrate_schema=True)
         calls = [c.args[0] for c in self.run.call_args_list
                  if {"stop", "up"}.intersection(c.args[0])]
@@ -90,6 +90,20 @@ class UpgradeTests(unittest.TestCase):
 
     def test_failed_migration_never_starts_older_binaries(self):
         self.output.side_effect = self.live("/old") + self.live("/new", "unhealthy")
+        with self.assertRaisesRegex(RuntimeError, "Gateway stopped"):
+            upgrade.upgrade("/new", migrate_schema=True)
+        self.assertEqual(self.deployments(), ["/new"])
+        self.assertEqual(self.run.call_args.args[0][-2:], ["stop", "gateway"])
+
+    def test_migration_keeps_gateway_closed_on_wrong_mount(self):
+        self.output.side_effect = self.live("/old") + self.live("/other")
+        with self.assertRaisesRegex(RuntimeError, "Gateway stopped"):
+            upgrade.upgrade("/new", migrate_schema=True)
+        self.assertFalse(any("up" in c.args[0] and "gateway" in c.args[0]
+                             for c in self.run.call_args_list))
+
+    def test_failed_post_open_check_closes_gateway_without_downgrade(self):
+        self.output.side_effect = self.live("/old") + self.live("/new") + self.live("/other")
         with self.assertRaisesRegex(RuntimeError, "Gateway stopped"):
             upgrade.upgrade("/new", migrate_schema=True)
         self.assertEqual(self.deployments(), ["/new", "/new"])
