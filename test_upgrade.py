@@ -75,6 +75,26 @@ class UpgradeTests(unittest.TestCase):
         return [call.kwargs["env"]["EW_BIN"] for call in self.run.call_args_list
                 if "up" in call.args[0]]
 
+    def test_migration_opens_gateway_last(self):
+        self.output.side_effect = self.live("/old") + self.live("/new")
+        upgrade.upgrade("/new", migrate_schema=True)
+        calls = [c.args[0] for c in self.run.call_args_list
+                 if {"stop", "up"}.intersection(c.args[0])]
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(calls[0][-2:], ["stop", "gateway"])
+        self.assertEqual(calls[1][-4:], ["stop", "core", "identity", "messaging"])
+        self.assertEqual(calls[2][-3:], list(upgrade.SERVICES))
+        self.assertIn("--wait", calls[2])
+        self.assertEqual(calls[3][-1], "gateway")
+        self.assertIn("--force-recreate", calls[3])
+
+    def test_failed_migration_never_starts_older_binaries(self):
+        self.output.side_effect = self.live("/old") + self.live("/new", "unhealthy")
+        with self.assertRaisesRegex(RuntimeError, "Gateway stopped"):
+            upgrade.upgrade("/new", migrate_schema=True)
+        self.assertEqual(self.deployments(), ["/new", "/new"])
+        self.assertEqual(self.run.call_args.args[0][-2:], ["stop", "gateway"])
+
     def test_rejects_mismatched_object_credentials(self):
         ids, rows = self.live("/old")
         self.output.side_effect = [ids, rows.replace("/state/media/client", "/other/media/client")]

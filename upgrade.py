@@ -1,4 +1,4 @@
-"""Upgrade the three servers of a running local lab with a compatible schema."""
+"""Upgrade a running lab. Use --migrate with a verified backup for schema changes."""
 
 import argparse
 import fcntl
@@ -73,13 +73,40 @@ def activate(compose, env):
     verify_live(compose, env)
 
 
-def upgrade(candidate):
+def migrate(compose, env):
+    # A previous binary refuses a newer schema. Drain public traffic before
+    # any migration and keep the gateway closed until all services are ready.
+    command = [*compose, "up", "-d", "--no-build", "--pull", "never", "--no-deps",
+               "--force-recreate", "--wait", "--wait-timeout", "90"]
+    try:
+        sp.run([*compose, "stop", "gateway"], env=env, check=True, timeout=60)
+        sp.run([*compose, "stop", "core", "identity", "messaging"],
+               env=env, check=True, timeout=90)
+        sp.run([*command, *SERVICES], env=env, check=True, timeout=120)
+        sp.run([*command, "gateway"], env=env, check=True, timeout=120)
+        verify_live(compose, env)
+    except ERRORS as error:
+        try:
+            sp.run([*compose, "stop", "gateway"], env=env, check=True, timeout=60)
+        except ERRORS:
+            raise RuntimeError("Migration failed. Check gateway isolation and restore the backup.") from None
+        raise RuntimeError(
+            "Migration failed. Gateway stopped. Inspect the services and restore the "
+            "matching databases and state before starting older binaries."
+        ) from error
+
+
+def upgrade(candidate, *, migrate_schema=False):
     compose = compose_command()
     previous = preflight(compose, os.getenv("EW_BIN", ""))
     target = preflight(compose, candidate)
     if Path(candidate) == Path(previous["EW_BIN"]):
         raise ValueError("Use a new release directory")
     verify_live(compose, previous)
+    if migrate_schema:
+        migrate(compose, target)
+        print(f"Migration healthy. Set EW_BIN to {candidate} for subsequent commands.")
+        return
     try:
         activate(compose, target)
     except ERRORS as error:
@@ -94,6 +121,9 @@ def upgrade(candidate):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--migrate", action="store_true",
+                        help="Stop traffic, apply schemas and recreate the gateway. "
+                             "Requires a verified backup. No automatic downgrade.")
     parser.add_argument("candidate", help="absolute path to a fresh release directory")
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parent)
@@ -103,7 +133,7 @@ def main():
     fd = os.open(os.environ["EW_STATE"], os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        upgrade(args.candidate)
+        upgrade(args.candidate, migrate_schema=args.migrate)
     finally:
         os.close(fd)
 

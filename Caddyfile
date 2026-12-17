@@ -3,7 +3,8 @@
     auto_https off
 }
 :8080 {
-    handle /v1 {
+    @public path /v1 /bot/*
+    handle @public {
         reverse_proxy core:8080 {
             header_up X-Real-IP {remote_host}
         }
@@ -12,4 +13,16 @@
         reverse_proxy core:9090
     }
     respond 404
+
+    handle_errors 502 503 504 {
+        handle /bot/* {
+            header {
+                Content-Type application/json
+                Cache-Control "private, no-store"
+                Retry-After 2
+            }
+            respond `{"ok":false,"error_code":503,"description":"Service unavailable","parameters":{"retry_after":2}}` 503
+        }
+        respond "Service unavailable" 503
+    }
 }
