@@ -11,6 +11,13 @@ import sys
 
 DOCKER = ["docker", "--host", "unix:///var/run/docker.sock"]
 SERVICES = ("identity", "messaging", "core")
+# A switch must preserve the instance's client settings, even if a new shell
+# silently falls back to Compose defaults. Inspect only non-secret fields.
+SETTINGS = {
+    "identity": ("EW_INSTANCE", "EW_PUBLIC_ORIGIN", "EW_PASSKEY_RP_ID", "EW_ANDROID_ORIGIN"),
+    "messaging": ("EW_INSTANCE", "EW_MEDIA_FILE_BYTES", "EW_MEDIA_QUOTA_BYTES"),
+    "core": ("EW_INSTANCE", "EW_MESSAGING_URL"),
+}
 ERRORS = (OSError, sp.SubprocessError, RuntimeError, ValueError, KeyboardInterrupt)
 
 
@@ -42,19 +49,27 @@ def verify_servers(compose, env):
     ids = sp.check_output([*compose, "ps", "-q", *SERVICES], env=env, timeout=15, text=True).split()
     if len(ids) != len(SERVICES):
         raise RuntimeError("Expected one running container per server")
-    fields = ('{{index .Config.Labels "com.docker.compose.service"}} '
-              '{{if .State.Health}}{{.State.Health.Status}}{{end}} '
-              '{{range .Config.Env}}{{if eq (index (split . "=") 0) "EW_INSTANCE"}}{{.}}{{end}}{{end}} '
-              '{{json .Mounts}}')
+    config = json.loads(sp.check_output([*compose, "config", "--format", "json"],
+                                       env=env, timeout=30, text=True))["services"]
+    keys = " ".join(json.dumps(key) for key in sorted(set().union(*SETTINGS.values())))
+    fields = ('{{index .Config.Labels "com.docker.compose.service"}}\t'
+              '{{if .State.Health}}{{.State.Health.Status}}{{end}}\t{{json .Mounts}}'
+              '{{range .Config.Env}}{{if eq (index (split . "=") 0) ' + keys + '}}'
+              '\t{{json .}}{{end}}{{end}}')
     rows = sp.check_output([*DOCKER, "inspect", "--format", fields, *ids], env=env,
                            timeout=15, text=True)
     ready = set()
     state = Path(env["EW_STATE"])
     binaries = Path(env["EW_BIN"])
     for row in rows.splitlines():
-        service, status, instance, mounts = row.split(" ", 3)
-        if instance != "EW_INSTANCE=" + (env.get("EW_INSTANCE") or "elsewire.test"):
-            raise RuntimeError("EW_INSTANCE differs from the running deployment")
+        service, status, mounts, *settings = row.split("\t")
+        if service not in SERVICES:
+            raise RuntimeError("Unexpected server in the running deployment")
+        active = dict(json.loads(item).split("=", 1) for item in settings)
+        expected = config.get(service, {}).get("environment", {})
+        for key in SETTINGS[service]:
+            if key not in active or active[key] != expected.get(key):
+                raise RuntimeError(f"{key} differs from the running deployment")
         sources = {m["Destination"]: m["Source"] for m in json.loads(mounts) if not m["RW"]}
         required = {"/srv/service": binaries / f"server-{service}", "/config": state / service}
         if service == "messaging":
@@ -63,10 +78,19 @@ def verify_servers(compose, env):
             ready.add(service)
     if ready != set(SERVICES):
         raise RuntimeError("Check server health and the active EW_BIN and EW_STATE paths")
+    return config
 
 
 def verify_live(compose, env):
-    verify_servers(compose, env)
+    config = verify_servers(compose, env)
+    # An explicit public origin can mask a changed loopback port. A migration
+    # recreates the gateway, while the existing mailbox keeps its binding.
+    for service, key in (("gateway", "EW_PORT"), ("mailpit", "EW_MAIL_PORT")):
+        port, = config[service]["ports"]
+        binding = sp.check_output([*compose, "port", service, str(port["target"])],
+                                  env=env, timeout=15, text=True).strip()
+        if binding != f"{port['host_ip']}:{port['published']}":
+            raise RuntimeError(f"{key} differs from the running deployment")
     sp.run([*compose, "exec", "-T", "gateway", "wget", "-qO-", "-T", "3",
             "http://127.0.0.1:8080/healthz"], env=env, check=True, timeout=10, stdout=sp.DEVNULL)
 
