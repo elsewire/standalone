@@ -1,12 +1,12 @@
 # Elsewire Standalone
 
-Run a private Elsewire instance on Linux with Docker Compose. Exchange direct text across Android, Linux and Windows. Android also supports files, private groups and channels. The stack includes a private S3-compatible store and a local test mailbox.
+Run a private Elsewire instance on Linux with Docker Compose. Exchange direct text, test a bot or try files, groups and channels on Android. The stack includes a private S3-compatible store and a local test mailbox.
 
-**0.7.0 adds [voice calls](#voice-calls)** between paired Secret Chat logins. Use v0.7.0 for all eight repositories. Already running Elsewire? [Upgrade the stack](#upgrade-to-070) before calling.
+**0.8.0 adds the [Bot API](BOTS.md) and a native [Desktop source preview](https://github.com/elsewire/desktop/tree/v0.8.0).** Existing installations need a [coordinated database migration](#upgrade-to-080). Use v0.8.0 for Standalone, all three servers and Desktop. Android, protocol and libelsewire stay at v0.7.0.
 
 **Use synthetic accounts and files on a private host.** The operator can read cloud messages, files, groups and channels. Anyone with local access to Mailpit can read verification codes. Keep the ports on loopback. This source preview includes no public binaries.
 
-[Build for desktop](https://github.com/elsewire/desktop/tree/v0.7.0) · [Build for Android](https://github.com/elsewire/android/tree/v0.7.0) · [Release notes](https://github.com/elsewire/standalone/releases/tag/v0.7.0) · [Component revisions](https://github.com/elsewire/standalone/releases/download/v0.7.0/components.json)
+[Build for desktop](https://github.com/elsewire/desktop/tree/v0.8.0) · [Build for Android](https://github.com/elsewire/android/tree/v0.7.0) · [Release notes](https://github.com/elsewire/standalone/releases/tag/v0.8.0) · [Component revisions](https://github.com/elsewire/standalone/releases/download/v0.8.0/components.json)
 
 ## Start
 
@@ -15,8 +15,10 @@ The reference setup uses Ubuntu 26.04 x86_64, Docker Engine 29 with Compose 5, G
 Start in a new directory. Keep the six checkouts side by side. Stop if any command fails.
 
 ```sh
-git clone --branch v0.7.0 https://github.com/elsewire/standalone.git
-for repo in protocol server-core server-identity server-messaging libelsewire; do
+for repo in standalone server-core server-identity server-messaging; do
+  git clone --branch v0.8.0 "https://github.com/elsewire/$repo.git" || break
+done
+for repo in protocol libelsewire; do
   git clone --branch v0.7.0 "https://github.com/elsewire/$repo.git" || break
 done
 cd standalone
@@ -28,7 +30,7 @@ Choose an unused project name starting with `elsewire-` and fresh state and bina
 export COMPOSE_PROJECT_NAME=elsewire-lab
 export EW_UID="$(id -u)" EW_GID="$(id -g)"
 lab_root=$(cd .. && pwd -P)
-export EW_STATE="$lab_root/lab-state" EW_BIN="$lab_root/lab-bin-0.7.0"
+export EW_STATE="$lab_root/lab-state" EW_BIN="$lab_root/lab-bin-0.8.0"
 export EW_INSTANCE=elsewire.test
 ./init.sh
 ./build.sh
@@ -61,9 +63,9 @@ A virtual authenticator test checks registration and signature verification with
 
 ## Connect a desktop client
 
-[Build Desktop](https://github.com/elsewire/desktop/tree/v0.7.0#build-and-run) alongside the existing protocol and libelsewire checkouts. Open the local vault with a separate passphrase of at least 10 characters.
+[Build Desktop](https://github.com/elsewire/desktop/tree/v0.8.0#build-and-run) alongside the existing protocol and libelsewire checkouts. The full graphical application is still under test. Open the local vault with a separate passphrase of at least 10 characters.
 
-For the default lab, enter `http://127.0.0.1:18080`. Choose **Create account** and retrieve the code from [Mailpit](http://127.0.0.1:18025) on the host. To sign in again, enter the instance `elsewire.test`, email, password and an authenticator code if prompted. Search for a second account by exact username and exchange a message in each direction.
+For the default lab, enter `http://127.0.0.1:18080`. Choose **Create an account**, select **Send email code** and retrieve the code from [Mailpit](http://127.0.0.1:18025) on the host. To sign in again, enter the instance `elsewire.test`, email, password and an authenticator code if prompted. Type the exact `@username` in Search and press Enter. Exchange a message in each direction.
 
 Loopback refers to the machine running the client. For a VM or another computer, forward the gateway over a private tunnel to the same loopback port or configure HTTPS for all clients. Keep the mailbox on the server host.
 
@@ -80,9 +82,13 @@ adb -s SERIAL reverse tcp:18080 tcp:18080
 3. Bring the other app to the foreground. Tap the attachment to save a copy. To check a new session, sign in to either account on another device and save the same file.
 4. After testing, remove each mapping with `adb -s SERIAL reverse --remove tcp:18080`.
 
+## Bot API
+
+[Run the bot check](BOTS.md#try-a-round-trip) on a disposable lab to create a bot, send it cloud text and verify its reply. The gateway routes JSON requests at `POST /bot/{method}` alongside the existing Protobuf client API at `POST /v1`. A bot can reply only after receiving direct text from that local account. The bot operator can read messages sent to it.
+
 ## Secret Chats
 
-Use two different accounts on the same origin. On both devices, open Secret Chats, find the exact username and exchange public cards in person or through an independently authenticated channel. Check the entire card and account ID before pairing. Follow the [Android](https://github.com/elsewire/android/tree/v0.7.0#secret-chats) or [Desktop](https://github.com/elsewire/desktop/tree/v0.7.0#secret-chats) instructions for the exact controls.
+Use two different accounts on the same origin. On both devices, open Secret Chats, find the exact username and exchange public cards in person or through an independently authenticated channel. Check the entire card and account ID before pairing. Follow the [Android](https://github.com/elsewire/android/tree/v0.7.0#secret-chats) or [Desktop](https://github.com/elsewire/desktop/tree/v0.8.0#secret-chats) instructions for the exact controls.
 
 Cloud is the default. Changing the preference affects new direct conversations only. Open Secret Chats explicitly to see the separate encrypted history. Keys and history stay in each device's encrypted snapshot for one login, up to 30 days. Logout, expiry, replacement or loss of the device ends access. Restoring an account cannot recover this history.
 
@@ -90,10 +96,10 @@ The operator sees account and mailbox IDs, request IDs, timing and sizes. An acc
 
 ## Voice calls
 
-Keep the same paired Secret Chat open on both devices. Keep Desktop in focus. Choose **Call** on one and **Answer** or **Decline** on the other. Allow microphone access and use headphones. Calls are one-to-one, foreground only and limited to 30 minutes. **Mute** releases input and sends silence while playback continues.
+Keep the same paired Secret Chat open on both devices. On Desktop, choose **Listen for calls** before dialing or answering and keep the window in focus. Choose **Call** on one device and **Answer** on the other. To decline, use **Decline** on Android or **End call and stop listening** on Desktop. Allow microphone access and use headphones. Calls are one-to-one, foreground only and limited to 30 minutes. **Mute** releases input and sends silence while playback continues.
 
-- **Relay** is the default. One [Core process](https://github.com/elsewire/server-core/tree/v0.7.0#voice-relay) must handle both ends over `POST /v1`. Its in-memory queue holds encrypted packets briefly. The operator sees mailboxes, timing and sizes. Calls leave no Messaging history.
-- **Direct** requires both sides to opt in before calling. Choose **Add voice contact** on [Android](https://github.com/elsewire/android/tree/v0.7.0#voice-calls) or **Voice contact for this session** on [Desktop](https://github.com/elsewire/desktop/tree/v0.7.0#voice-calls). Each peer then learns the other’s local IP and port. With HTTPS, direct UDP requires reachable private IPv4 addresses with matching first three octets and a TTL of one. HTTP labs use loopback. Separate emulators using `adb reverse` should expect relay.
+- **Relay** is the default. One [Core process](https://github.com/elsewire/server-core/tree/v0.8.0#voice-relay) must handle both ends over `POST /v1`. Its in-memory queue holds encrypted packets briefly. The operator sees mailboxes, timing and sizes. Calls leave no Messaging history.
+- **Direct** requires both sides to opt in before calling. Choose **Add voice contact** on [Android](https://github.com/elsewire/android/tree/v0.7.0#voice-calls) or **Allow direct calls** before listening on [Desktop](https://github.com/elsewire/desktop/tree/v0.8.0#voice-calls). Each peer then learns the other’s local IP and port. With HTTPS, direct UDP requires reachable private IPv4 addresses with matching first three octets and a TTL of one. HTTP labs use loopback. Separate emulators using `adb reverse` should expect relay.
 
 Audio switches to direct only after authenticated probes and returns to relay on loss of proof. Core still checks sessions through Identity. Loss of peer or server contact for 12 seconds ends the call. Slow relays can interrupt the 8 kHz mono stream. There is no Internet NAT traversal or independent security audit.
 
@@ -135,13 +141,24 @@ To check authentication independently, run this against the default disposable l
 cargo run --manifest-path ../libelsewire/Cargo.toml --locked --bin auth --target-dir "$PWD/target" -- http://127.0.0.1:18080
 ```
 
-## Upgrade to 0.7.0
+## Upgrade to 0.8.0
 
-From **0.6.0**, Identity stays at schema 2 and Messaging at schema 4. The client keeps version 3 Secret Chat snapshots. Existing pairings can be reused. No database migration or new listener is required.
+From **0.7.0**, schedule downtime for Identity schema 2 to 3 and Messaging schema 4 to 5. Identity rewrites the accounts table and validates foreign keys. Messaging adds an empty bot feed and confirmation state. All three services and the gateway must move together. For **0.6.0**, first follow the [0.7.0 upgrade](https://github.com/elsewire/standalone/tree/v0.7.0#upgrade-to-070).
 
-1. Pause clients and take a verified, consistent backup of both databases, the full `EW_STATE` directory and the instance configuration. Keep the current binaries. If you stopped the stack for the backup, bring the original stack back to healthy status with clients still paused.
-2. In a new directory, clone the six v0.7.0 repositories using only the first command block in [Start](#start). Keep the original Compose project name, volume, absolute state and binary paths, user IDs, ports and authentication settings. **Do not run initialization scripts.**
-3. From the new Standalone checkout, [switch compatible binaries](#switch-compatible-binaries). Verify an existing login, cloud history, saved attachment and Secret Chat. Upgrade both clients before calling. Rolling the servers back to 0.6.0 disables calls.
+1. Pause clients, bots and other writers. **Take and verify a consistent backup** of both databases, the entire `EW_STATE` directory (including object storage and the TOTP key) and instance configuration. Keep the existing binaries. If you stopped the stack, return it to healthy status with the original settings and clients still paused.
+2. In a new directory, clone the six checkouts using only the first command block in [Start](#start). **Skip initialization.** Keep the original Compose project name, volume, absolute `EW_STATE` and current `EW_BIN`, user IDs, ports and authentication settings. Use the same local Docker Engine and [Compose settings](#switch-compatible-binaries). The helper requires the images to be present locally.
+3. From the new Standalone checkout, build into a fresh directory and run the migration with `--migrate`. The helper checks the running stack, closes the gateway, stops all three services, starts the new binaries and recreates the gateway after service health checks.
+
+```sh
+next="$(cd .. && pwd -P)/lab-bin-0.8.0"
+EW_BIN="$next" ./build.sh &&
+  python3 -B upgrade.py --migrate "$next" &&
+  export EW_BIN="$next"
+```
+
+On success, retain the new `EW_BIN` in future shells. Verify an existing login, cloud history, saved attachment and Secret Chat before resuming traffic.
+
+**There is no automatic downgrade.** On migration failure, confirm that the gateway is stopped and inspect `docker compose ps -a`. Either database may have migrated. To roll back, stop the stack and restore both databases, state and configuration from the same verified backup before starting the original release. Restoration discards later writes.
 
 ## Upgrade to 0.6.0
 
@@ -151,7 +168,7 @@ For earlier stacks, complete the applicable upgrades in order. Follow the [0.2.0
 
 ## Switch compatible binaries
 
-Use `upgrade.py` only for binary changes on an existing media-enabled stack with compatible database schemas in **both** directions. Pause clients during the switch. Back up PostgreSQL and instance state, including object storage, together. Verify the binary source. Leave both release directories intact.
+Use `upgrade.py` **without** `--migrate` only for binary changes on an existing media-enabled stack with compatible database schemas in **both** directions. Pause clients during the switch. Back up PostgreSQL and instance state, including object storage, together. Verify the binary source. Leave both release directories intact.
 
 Use the same exported settings and local Docker Engine as for startup. The helper accepts the base Compose file or `compose.yaml:verify.yaml`. Unset Docker host and context overrides, orphan removal and any custom Messaging URL. Do not mix the helper with Ansible reconciliation, a split deployment or other simultaneous changes.
 
@@ -165,7 +182,7 @@ EW_BIN="$next" ./build.sh &&
 
 The build stages all three binaries together. The helper checks permissions, mounts and health, switches just the three servers using preloaded images and checks the gateway. After a successful switch, retain the new `EW_BIN` in future shells and [verify delivery](#verify).
 
-A failed switch attempts to restore and verify the previous binaries. The command exits unsuccessfully even when recovery succeeds. The helper never reverses migrations or restores data.
+In this mode a failed switch attempts to restore and verify the previous binaries. The command exits unsuccessfully even when recovery succeeds. The helper never reverses migrations or restores data.
 
 - If recovery is unverified, inspect `docker compose ps -a` with the original settings. After confirming database and state compatibility, run `EW_BIN="$previous" docker compose up -d --no-deps --force-recreate --pull never --wait --wait-timeout 90 identity messaging core`. Check the gateway and set `EW_BIN` to the verified release.
 - To revert a healthy deployment while the previous release is still compatible, run `python3 -B upgrade.py "$previous" && export EW_BIN="$previous"`.
