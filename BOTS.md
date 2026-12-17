@@ -1,6 +1,6 @@
 # Elsewire Bot API
 
-A bot has its own local account. It can receive direct cloud text and reply only to accounts that have messaged it first. The instance operator and bot software can read that text. Sending a message allows further replies from that bot. There is no per-contact revocation in 0.8.0.
+A bot has its own local account. It can receive direct cloud text and reply only to accounts that have messaged it first. The instance operator and bot software can read that text. Sending a message allows further replies from that bot. There is no per-contact revocation in 0.9.0.
 
 These 15 methods use Elsewire credentials and URLs. Telegram tokens and clients are incompatible. There are no webhooks, groups, channels, files, Secret Chats, calls or remote peers in this API.
 
@@ -51,6 +51,8 @@ Each message has `message_id`, `date` (Unix seconds), `text`, `from` and `chat`.
 3. If the result is uncertain, repeat the same ID, chat and text to recover the original message. Changing the chat or text can return 409. Omitting the ID generates a fresh key on each attempt and risks duplicate replies.
 4. Save the outcome before requesting `offset` equal to the last fully processed update ID plus one. For example, after completing all updates through 42, send `{"offset":43}`. A positive offset confirms existing updates strictly below it for the entire bot, even on an empty page. Confirmation persists across restarts and can commit before the page fetch fails. Retry a failed read with zero. Polling sends no delivery receipt.
 
+If a read fails after you submit `{"offset":43}`, retry with `{"offset":0}`. You may see update 42 again if confirmation failed. If confirmation succeeded, the retry starts with the next unconfirmed update. Deduplicate by `update_id` and keep the original reply key. A large offset cannot pre-confirm messages that arrive later.
+
 ## Profile and commands
 
 | Bot method | JSON fields | Result |
@@ -74,4 +76,6 @@ Each message has `message_id`, `date` (Unix seconds), `text`, `from` and `chat`.
 A successful call returns HTTP 200 with `{"ok":true,"result":...}`. A rejected call includes the HTTP status as `error_code`, for example `{"ok":false,"error_code":403,"description":"Forbidden"}`.
 
 - Check the body (400), credential (401), ownership, quota or prior contact (403), method or target (404), HTTP verb (405), username or request ID conflict (409), body size (413) or content type (415) before retrying.
-- For rate limits (429) and unavailable services (503), respect `parameters.retry_after` or the `Retry-After` header in seconds. Treat a timeout as an uncertain result. Follow the recovery rules above for token issuance and replies. See [Core limits](https://github.com/elsewire/server-core/tree/v0.8.0#bot-api) when tuning polling.
+- For rate limits (429) and unavailable services (503), respect `parameters.retry_after` or the `Retry-After` header in seconds. Treat a timeout as an uncertain result. Follow the recovery rules above for token issuance and replies. See [Core limits](https://github.com/elsewire/server-core/tree/v0.9.0#bot-api) when tuning polling.
+
+Core allows four seconds for a JSON body and 17 seconds for the request. Both public APIs share 96 simultaneous calls to Messaging. A busy gateway can return 429 with a one-second retry delay. If Messaging is unavailable, `getMe` can still succeed because it needs only Identity. Check delivery with a real message and reply.
