@@ -2,11 +2,11 @@
 
 Run a private Elsewire instance on Linux with Docker Compose. Exchange direct text across Android, Linux and Windows. Android also supports files, private groups and channels. The stack includes a private S3-compatible store and a local test mailbox.
 
-**0.5.0 adds Desktop.** Already running 0.4.0? [Connect a desktop client](#connect-a-desktop-client) without rebuilding services, migrating data or updating Android. Standalone and Desktop use v0.5.0. Android, libelsewire, Protocol, Core, Identity and Messaging stay at v0.4.0.
+**0.6.0 adds [Secret Chats](#secret-chats)** for end-to-end encrypted direct text between two paired logins. Use v0.6.0 for all eight repositories. Existing instances need a [coordinated upgrade](#upgrade-to-060) before using this feature.
 
-**Use synthetic accounts and files on a private host.** The operator can read messages and attachments. Anyone with local access to Mailpit can read verification codes. Keep the ports on loopback. This setup is for testing.
+**Use synthetic accounts and files on a private host.** The operator can read cloud messages, files, groups and channels. Anyone with local access to Mailpit can read verification codes. Keep the ports on loopback. This source preview includes no public binaries.
 
-[Upgrade from 0.3.0](#upgrade-from-030) · [Build for desktop](https://github.com/elsewire/desktop/tree/v0.5.0) · [Build for Android](https://github.com/elsewire/android/tree/v0.4.0) · [Release notes](https://github.com/elsewire/standalone/releases/tag/v0.5.0) · [Component revisions](https://github.com/elsewire/standalone/releases/download/v0.5.0/components.json)
+[Build for desktop](https://github.com/elsewire/desktop/tree/v0.6.0) · [Build for Android](https://github.com/elsewire/android/tree/v0.6.0) · [Release notes](https://github.com/elsewire/standalone/releases/tag/v0.6.0) · [Component revisions](https://github.com/elsewire/standalone/releases/download/v0.6.0/components.json)
 
 ## Start
 
@@ -15,9 +15,9 @@ The reference setup uses Ubuntu 26.04 x86_64, Docker Engine 29 with Compose 5, G
 Start in a new directory. Keep the six checkouts side by side. Stop if any command fails.
 
 ```sh
-git clone --branch v0.5.0 https://github.com/elsewire/standalone.git
+git clone --branch v0.6.0 https://github.com/elsewire/standalone.git
 for repo in protocol server-core server-identity server-messaging libelsewire; do
-  git clone --branch v0.4.0 "https://github.com/elsewire/$repo.git" || break
+  git clone --branch v0.6.0 "https://github.com/elsewire/$repo.git" || break
 done
 cd standalone
 ```
@@ -28,7 +28,7 @@ Choose an unused project name starting with `elsewire-` and fresh state and bina
 export COMPOSE_PROJECT_NAME=elsewire-lab
 export EW_UID="$(id -u)" EW_GID="$(id -g)"
 lab_root=$(cd .. && pwd -P)
-export EW_STATE="$lab_root/lab-state" EW_BIN="$lab_root/lab-bin-0.4.0"
+export EW_STATE="$lab_root/lab-state" EW_BIN="$lab_root/lab-bin-0.6.0"
 export EW_INSTANCE=elsewire.test
 ./init.sh
 ./build.sh
@@ -61,7 +61,7 @@ A virtual authenticator test checks registration and signature verification with
 
 ## Connect a desktop client
 
-[Build Desktop](https://github.com/elsewire/desktop/tree/v0.5.0#build-and-run) alongside the existing protocol and libelsewire checkouts. Open the local vault with a separate passphrase of at least 10 characters.
+[Build Desktop](https://github.com/elsewire/desktop/tree/v0.6.0#build-and-run) alongside the existing protocol and libelsewire checkouts. Open the local vault with a separate passphrase of at least 10 characters.
 
 For the default lab, enter `http://127.0.0.1:18080`. Choose **Create account** and retrieve the code from [Mailpit](http://127.0.0.1:18025) on the host. To sign in again, enter the instance `elsewire.test`, email, password and an authenticator code if prompted. Search for a second account by exact username and exchange a message in each direction.
 
@@ -75,10 +75,18 @@ For each Android emulator or dedicated USB debug device, replace `SERIAL` with i
 adb -s SERIAL reverse tcp:18080 tcp:18080
 ```
 
-1. Enter `http://127.0.0.1:18080` in the [Android client](https://github.com/elsewire/android/tree/v0.4.0). Register two test accounts with disposable passwords. Retrieve each code from [Mailpit](http://127.0.0.1:18025) on the host.
+1. Enter `http://127.0.0.1:18080` in the [Android client](https://github.com/elsewire/android/tree/v0.6.0). Register two test accounts with disposable passwords. Retrieve each code from [Mailpit](http://127.0.0.1:18025) on the host.
 2. Find the other account by its exact username. Send a message, then tap the paperclip and choose a nonempty file. Media travels as a document without an inline preview.
 3. Bring the other app to the foreground. Tap the attachment to save a copy. To check a new session, sign in to either account on another device and save the same file.
 4. After testing, remove each mapping with `adb -s SERIAL reverse --remove tcp:18080`.
+
+## Secret Chats
+
+Use two different accounts on the same origin. On both devices, open Secret Chats, find the exact username and exchange public cards in person or through an independently authenticated channel. Check the entire card and account ID before pairing. Follow the [Android](https://github.com/elsewire/android/tree/v0.6.0#secret-chats) or [Desktop](https://github.com/elsewire/desktop/tree/v0.6.0#secret-chats) instructions for the exact controls.
+
+Cloud is the default. Changing the preference affects new direct conversations only. Open Secret Chats explicitly to see the separate encrypted history. Keys and history stay in each device's encrypted snapshot for one login, up to 30 days. Logout, expiry, replacement or loss of the device ends access. Restoring an account cannot recover this history.
+
+The operator sees account and mailbox IDs, request IDs, timing and sizes. An accepted envelope may target an inactive mailbox. Envelopes persist in PostgreSQL and backups with no automatic expiry or per-account quota. Monitor database growth. This preview has no external security audit, forward secrecy, rollback protection or secure erasure guarantee.
 
 ## Verify
 
@@ -94,7 +102,13 @@ python3 -B verify.py --community
 
 The exchange test enrolls three synthetic accounts and retries a message and a two-chunk upload after lost acknowledgements. It restarts Messaging, downloads matching bytes through new sender and recipient sessions and checks that the third account gets `not_found`. It also checks offline recovery and scans captured logs and counters for test data.
 
-With `--community`, three more accounts test group and channel posting, moderation, retries and loss of access across sessions. Omit the flag for the direct exchange alone. To try the same roles manually, open [Groups and Channels](https://github.com/elsewire/android/tree/v0.4.0#groups-and-channels) in Chats.
+With `--community`, three more accounts test group and channel posting, moderation, retries and loss of access across sessions. Omit the flag for the direct exchange alone. To try the same roles manually, open [Groups and Channels](https://github.com/elsewire/android/tree/v0.6.0#groups-and-channels) in Chats.
+
+Run the [three-session check](https://github.com/elsewire/libelsewire/blob/v0.6.0/src/bin/exchange/secret.rs) on the same lab. It tests encrypted text both ways, retries after a lost acknowledgement and attempts to poll the paired mailbox using a second login of the same account. That login should receive only the cloud message. Allow a minute for the registration budget to reset if you have already created other test accounts.
+
+```sh
+"$EW_EXCHANGE" "http://127.0.0.1:${EW_PORT:-18080}" "http://127.0.0.1:${EW_MAIL_PORT:-18025}" --secret-chats
+```
 
 - To test quota enforcement, export `EW_MEDIA_QUOTA_BYTES=300000` **before** starting a fresh lab. Run `python3 verify.py --check-quota` in place of the last command. A second upload exceeds the quota by one byte.
 - To test throttling, wait at least 60 seconds without traffic and run `python3 limits.py` once. The ninth email challenge must fail.
@@ -106,29 +120,27 @@ To check authentication independently, run this against the default disposable l
 cargo run --manifest-path ../libelsewire/Cargo.toml --locked --bin auth --target-dir "$PWD/target" -- http://127.0.0.1:18080
 ```
 
-## Upgrade from 0.3.0
+## Upgrade to 0.6.0
 
-**Plan downtime.** Messaging moves from schema 2 to 3 on startup. Identity stays at schema 2. Earlier Messaging binaries refuse schema 3, so skip `upgrade.py` for this migration.
+**Plan downtime for the 0.4.0 or 0.5.0 stack.** Messaging moves from schema 3 to 4 at startup. Identity stays at schema 2. Earlier Messaging binaries refuse schema 4. **Do not use `upgrade.py` for this migration.**
 
-1. Pause clients. From the 0.3.0 checkout with the original settings, run `docker compose stop`. Stop any separate writers too.
-2. Back up the stopped PostgreSQL volume and the **entire** `EW_STATE` directory together, including object data and the matching Identity encryption key. Preserve permissions, ownership, configuration and old binaries. Verify the backup can be restored.
-3. Clone Standalone v0.5.0 and the five v0.4.0 dependencies in a new directory using only the first command block in [Start](#start). Keep the original Compose project name, volume, absolute state path, instance name, user IDs, ports and authentication settings. Confirm the volume and key match the existing instance. **Do not run any initialization scripts.**
+1. Pause clients. From the old checkout with the original settings, run `docker compose stop`. Stop any separate writers too.
+2. Back up the stopped PostgreSQL volume and the **entire** `EW_STATE` directory together, including object data and the matching Identity encryption key. Preserve permissions, ownership, configuration and old binaries. Verify that the backup can be restored.
+3. Clone the six v0.6.0 repositories in a new directory using only the first command block in [Start](#start). Keep the original Compose project name, volume, absolute state path, instance name, user IDs, ports and authentication settings. Confirm the volume and key match the existing instance. **Do not run any initialization scripts.**
 4. In the new Standalone checkout, build all services into a fresh directory and start the stack.
 
 ```sh
-export EW_BIN="$(cd .. && pwd -P)/lab-bin-0.4.0"
+export EW_BIN="$(cd .. && pwd -P)/lab-bin-0.6.0"
 ./build.sh &&
   docker compose config -q &&
   docker compose up -d --wait
 ```
 
-Keep the new `EW_BIN` for subsequent starts. Verify an existing session, direct history, delivery status and a saved attachment before resuming traffic. Update Android with the same package and signing identity to use groups and channels.
+Keep the new `EW_BIN` for subsequent starts. Verify an existing session, cloud history, room membership and a saved attachment before resuming traffic. Update both clients to v0.6.0 before pairing. Initializing Secret Chats or changing the preference upgrades local snapshots to version 3. Older clients reject these snapshots.
 
-To roll back, stop all writers and restore the complete pre-upgrade backup with its matching configuration and 0.3.0 binaries. This discards writes made after the backup.
+To roll back, stop all writers and restore the complete pre-upgrade backup with its matching configuration and old binaries. This discards writes made after the backup.
 
-## Earlier versions
-
-From 0.1.0, complete the [0.2.0 media migration](https://github.com/elsewire/standalone/tree/v0.2.0#upgrade-from-010) first. From 0.2.0, follow the [0.3.0 authentication upgrade](https://github.com/elsewire/standalone/tree/v0.3.0#upgrade-from-020). Verify that installation and take a fresh backup before upgrading again.
+For earlier stacks, complete the applicable upgrades in order. Follow the [0.2.0 media migration](https://github.com/elsewire/standalone/tree/v0.2.0#upgrade-from-010), [0.3.0 authentication upgrade](https://github.com/elsewire/standalone/tree/v0.3.0#upgrade-from-020) and [0.4.0 room migration](https://github.com/elsewire/standalone/tree/v0.4.0#upgrade-from-030). Verify and back up each installation before the next step.
 
 ## Switch compatible binaries
 
