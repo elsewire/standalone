@@ -1,12 +1,12 @@
 # Elsewire Standalone
 
-Run a private Elsewire instance on Linux with Docker Compose. Exchange direct text, test a bot or try files, groups and channels on Android. The stack includes a private S3-compatible store and a local test mailbox.
+Build and run a private Elsewire instance on one Linux host with Docker Compose. Exchange direct text, test a bot or try files, groups and channels on Android. The stack includes a private S3-compatible store and a local test mailbox.
 
-**0.9.0 improves recovery from stalled requests and interrupted sends.** Use v0.9.0 for Standalone, all three servers and Desktop. Android, protocol and libelsewire stay at v0.7.0. [Upgrading from 0.8.0](#upgrade-to-090) keeps both database schemas.
+**[Upgrading from 0.9.0](#upgrade-to-100) preserves both database schemas.** [Test a restore](RECOVERY.md) before switching binaries. Use v1.0.0 for Standalone, all three servers and the Desktop preview. The Android preview, protocol and libelsewire stay at v0.7.0.
 
-**Use synthetic accounts and files on a private host.** The operator can read cloud messages, files, groups and channels. Anyone with local access to Mailpit can read verification codes. Keep the ports on loopback. This source preview includes no public binaries.
+**Use synthetic accounts and files on a private host.** The operator can read cloud messages, files, groups and channels. Anyone with local access to Mailpit can read verification codes. Keep the ports on loopback. This source release includes no public binaries.
 
-[Build for desktop](https://github.com/elsewire/desktop/tree/v0.9.0) · [Build for Android](https://github.com/elsewire/android/tree/v0.7.0) · [Release notes](https://github.com/elsewire/standalone/releases/tag/v0.9.0) · [Component revisions](https://github.com/elsewire/standalone/releases/download/v0.9.0/components.json)
+[Build for desktop](https://github.com/elsewire/desktop/tree/v1.0.0) · [Build for Android](https://github.com/elsewire/android/tree/v0.7.0) · [Release notes](https://github.com/elsewire/standalone/releases/tag/v1.0.0) · [Component revisions](https://github.com/elsewire/standalone/releases/download/v1.0.0/components.json)
 
 ## Start
 
@@ -16,7 +16,7 @@ Start in a new directory. Keep the six checkouts side by side. Stop if any comma
 
 ```sh
 for repo in standalone server-core server-identity server-messaging; do
-  git clone --branch v0.9.0 "https://github.com/elsewire/$repo.git" || break
+  git clone --branch v1.0.0 "https://github.com/elsewire/$repo.git" || break
 done
 for repo in protocol libelsewire; do
   git clone --branch v0.7.0 "https://github.com/elsewire/$repo.git" || break
@@ -30,7 +30,7 @@ Choose an unused project name starting with `elsewire-` and fresh state and bina
 export COMPOSE_PROJECT_NAME=elsewire-lab
 export EW_UID="$(id -u)" EW_GID="$(id -g)"
 lab_root=$(cd .. && pwd -P)
-export EW_STATE="$lab_root/lab-state" EW_BIN="$lab_root/lab-bin-0.9.0"
+export EW_STATE="$lab_root/lab-state" EW_BIN="$lab_root/lab-bin-1.0.0"
 export EW_INSTANCE=elsewire.test
 ./init.sh
 ./build.sh
@@ -63,7 +63,7 @@ A virtual authenticator test checks registration and signature verification with
 
 ## Connect a desktop client
 
-[Build Desktop](https://github.com/elsewire/desktop/tree/v0.9.0#build-and-run) alongside the existing protocol and libelsewire checkouts. The full graphical application is still under test. Open the local vault with a separate passphrase of at least 10 characters.
+[Build Desktop](https://github.com/elsewire/desktop/tree/v1.0.0#build-and-run) alongside the existing protocol and libelsewire checkouts. The full graphical application is still under test. Open the local vault with a separate passphrase of at least 10 characters.
 
 For the default lab, enter `http://127.0.0.1:18080`. Choose **Create an account**, select **Send email code** and retrieve the code from [Mailpit](http://127.0.0.1:18025) on the host. To sign in again, enter the instance `elsewire.test`, email, password and an authenticator code if prompted. Type the exact `@username` in Search and press Enter. Exchange a message in each direction.
 
@@ -88,7 +88,7 @@ adb -s SERIAL reverse tcp:18080 tcp:18080
 
 ## Secret Chats
 
-Use two different accounts on the same origin. On both devices, open Secret Chats, find the exact username and exchange public cards in person or through an independently authenticated channel. Check the entire card and account ID before pairing. Follow the [Android](https://github.com/elsewire/android/tree/v0.7.0#secret-chats) or [Desktop](https://github.com/elsewire/desktop/tree/v0.9.0#secret-chats) instructions for the exact controls.
+Use two different accounts on the same origin. On both devices, open Secret Chats, find the exact username and exchange public cards in person or through an independently authenticated channel. Check the entire card and account ID before pairing. Follow the [Android](https://github.com/elsewire/android/tree/v0.7.0#secret-chats) or [Desktop](https://github.com/elsewire/desktop/tree/v1.0.0#secret-chats) instructions for the exact controls.
 
 Cloud is the default. Changing the preference affects new direct conversations only. Open Secret Chats explicitly to see the separate encrypted history. Keys and history stay in each device's encrypted snapshot for one login, up to 30 days. Logout, expiry, replacement or loss of the device ends access. Restoring an account cannot recover this history.
 
@@ -98,14 +98,16 @@ The operator sees account and mailbox IDs, request IDs, timing and sizes. An acc
 
 Keep the same paired Secret Chat open on both devices. On Desktop, choose **Listen for calls** before dialing or answering and keep the window in focus. Choose **Call** on one device and **Answer** on the other. To decline, use **Decline** on Android or **End call and stop listening** on Desktop. Allow microphone access and use headphones. Calls are one-to-one, foreground only and limited to 30 minutes. **Mute** releases input and sends silence while playback continues.
 
-- **Relay** is the default. One [Core process](https://github.com/elsewire/server-core/tree/v0.9.0#voice-relay) must handle both ends over `POST /v1`. Its in-memory queue holds encrypted packets briefly. The operator sees mailboxes, timing and sizes. Calls leave no Messaging history.
-- **Direct** requires both sides to opt in before calling. Choose **Add voice contact** on [Android](https://github.com/elsewire/android/tree/v0.7.0#voice-calls) or **Allow direct calls** before listening on [Desktop](https://github.com/elsewire/desktop/tree/v0.9.0#voice-calls). Each peer then learns the other’s local IP and port. With HTTPS, direct UDP requires reachable private IPv4 addresses with matching first three octets and a TTL of one. HTTP labs use loopback. Separate emulators using `adb reverse` should expect relay.
+- **Relay** is the default. One [Core process](https://github.com/elsewire/server-core/tree/v1.0.0#voice-relay) must handle both ends over `POST /v1`. Its in-memory queue holds encrypted packets briefly. The operator sees mailboxes, timing and sizes. Calls leave no Messaging history.
+- **Direct** requires both sides to opt in before calling. Choose **Add voice contact** on [Android](https://github.com/elsewire/android/tree/v0.7.0#voice-calls) or **Allow direct calls** before listening on [Desktop](https://github.com/elsewire/desktop/tree/v1.0.0#voice-calls). Each peer then learns the other’s local IP and port. With HTTPS, direct UDP requires reachable private IPv4 addresses with matching first three octets and a TTL of one. HTTP labs use loopback. Separate emulators using `adb reverse` should expect relay.
 
 Audio switches to direct only after authenticated probes and returns to relay on loss of proof. Core still checks sessions through Identity. Loss of peer or server contact for 12 seconds ends the call. Slow relays can interrupt the 8 kHz mono stream. There is no Internet NAT traversal or independent security audit.
 
 ## Verify
 
 On a disposable instance, enable the test overlay to give the gateway container access to internal health endpoints. Build the client harness in a separate target directory.
+
+Allow a minute without traffic between harnesses. [Core](https://github.com/elsewire/server-core/tree/v1.0.0#operations) permits eight email codes per minute per IP. Signups, logins, authentication completions and TOTP checks share a separate budget of 30 per minute. Hitting that limit can cause the authenticator replay check to fail.
 
 ```sh
 export COMPOSE_FILE=compose.yaml:verify.yaml
@@ -119,7 +121,7 @@ The exchange test enrolls three synthetic accounts and retries a message and a t
 
 With `--community`, three more accounts test group and channel posting, moderation, retries and loss of access across sessions. Omit the flag for the direct exchange alone. To try the same roles manually, open [Groups and Channels](https://github.com/elsewire/android/tree/v0.7.0#groups-and-channels) in Chats.
 
-Run the [three-session check](https://github.com/elsewire/libelsewire/blob/v0.7.0/src/bin/exchange/secret.rs) on the same lab. It tests encrypted text both ways, retries after a lost acknowledgement and attempts to poll the paired mailbox using a second login of the same account. That login should receive only the cloud message. Allow a minute for the registration budget to reset if you have already created other test accounts.
+Run the [three-session check](https://github.com/elsewire/libelsewire/blob/v0.7.0/src/bin/exchange/secret.rs) on the same lab. It tests encrypted text both ways, retries after a lost acknowledgement and attempts to poll the paired mailbox using a second login of the same account. That login should receive only the cloud message.
 
 ```sh
 "$EW_EXCHANGE" "http://127.0.0.1:${EW_PORT:-18080}" "http://127.0.0.1:${EW_MAIL_PORT:-18025}" --secret-chats
@@ -141,13 +143,13 @@ To check authentication independently, run this against the default disposable l
 cargo run --manifest-path ../libelsewire/Cargo.toml --locked --bin auth --target-dir "$PWD/target" -- http://127.0.0.1:18080
 ```
 
-## Upgrade to 0.9.0
+## Upgrade to 1.0.0
 
-From **0.8.0**, keep Identity schema 3 and Messaging schema 5. The compatible switch below preserves the instance, sessions and bot offsets. **For older stacks**, first complete the [0.8.0 schema migration](https://github.com/elsewire/standalone/tree/v0.8.0#upgrade-to-080) and its prerequisites. For 0.5.0 or earlier, see [Upgrade to 0.6.0](#upgrade-to-060). From 0.6.0 follow the [0.7.0 upgrade](https://github.com/elsewire/standalone/tree/v0.7.0#upgrade-to-070) first.
+From **0.9.0**, keep Identity schema 3 and Messaging schema 5. For earlier stacks, complete the [0.9.0 upgrade](https://github.com/elsewire/standalone/tree/v0.9.0#upgrade-to-090) and its prerequisites first.
 
-1. Pause clients, bots and other writers. Verify a consistent backup of both databases, the entire `EW_STATE` directory (including object storage and the TOTP key) and instance configuration. Keep the 0.8.0 checkout and binaries. Start the original stack again if necessary and check its health before switching.
+1. Pause clients, bots and other writers. [Back up both databases and private state, verify a restore and restart the original stack](RECOVERY.md). Keep the 0.9.0 checkout and binaries.
 2. In a new directory, run **only the clone block** under [Start](#start). Skip initialization. Keep the existing Compose project, volume, absolute `EW_STATE` and current `EW_BIN`, user IDs, ports and authentication settings.
-3. Check that the release sources match the [component manifest](https://github.com/elsewire/standalone/releases/download/v0.9.0/components.json). Leave both release directories intact.
+3. Check that the release sources match the [component manifest](https://github.com/elsewire/standalone/releases/download/v1.0.0/components.json). Leave both release directories intact.
 
 ### Switch compatible binaries
 
@@ -157,22 +159,15 @@ Use the same exported settings and local Docker Engine as for startup. The helpe
 
 ```sh
 previous="$EW_BIN"
-next="$(cd .. && pwd -P)/lab-bin-0.9.0"
+next="$(cd .. && pwd -P)/lab-bin-1.0.0"
 EW_BIN="$next" ./build.sh &&
   python3 -B upgrade.py "$next" &&
   export EW_BIN="$next"
 ```
 
-The build stages all three binaries together. The helper checks permissions, mounts and health, switches just the three servers using preloaded images and checks the gateway. Keep the new `EW_BIN` in future shells. **Only after a successful switch**, recreate the gateway from the same checkout to apply the [Caddy timeouts](Caddyfile).
+The build stages all three binaries together. The helper checks permissions, mounts, service health and the gateway and mailbox ports. It compares the instance, origin, passkey, media limit and Messaging URL settings with the running services. If a setting differs, restore the original exports and retry. The switch uses preloaded images and replaces only the three servers. Keep both checkouts in place because the gateway and object store still mount files from the original directory.
 
-```sh
-docker compose up -d --no-deps --force-recreate --wait gateway &&
-  curl --fail "http://127.0.0.1:${EW_PORT:-18080}/healthz"
-```
-
-The gateway step is separate from automatic server rollback. If it fails, keep clients paused, check `docker compose ps -a` and fix the gateway before retrying that step. Verify an existing login, cloud delivery and a bot poll before resuming traffic.
-
-In the upgrade test, a bot read a message from Android before the switch and left it unconfirmed. After the switch the bot read it again and replied. The original Android session displayed the reply without another login.
+Keep the new `EW_BIN` in future shells. Verify an existing login, a file download, cloud delivery and a bot poll before resuming traffic.
 
 ### Recover from a failed switch
 
@@ -207,17 +202,17 @@ See [local Ansible and offline WireGuard checks](ansible/README.md) for staging 
 
 ## Operations
 
-Caddy allows five seconds for headers, 15 seconds for request bodies, 30 seconds for writes and 60 seconds between requests on an idle connection. [Core](https://github.com/elsewire/server-core/tree/v0.9.0#operations) allows ten seconds for a Protobuf body and four for bot JSON. Check slow uplinks and proxy buffering when uploads time out.
+Caddy allows five seconds for headers, 15 seconds for request bodies, 30 seconds for writes and 60 seconds between requests on an idle connection. [Core](https://github.com/elsewire/server-core/tree/v1.0.0#operations) allows ten seconds for a Protobuf body and four for bot JSON. Check slow uplinks and proxy buffering when uploads time out.
 
-Identity and Messaging select `READ COMMITTED` on their own PostgreSQL connections before migration. Host, database and role defaults remain unchanged.
+Identity and Messaging select `READ COMMITTED` on their own PostgreSQL connections. Service statements time out after at most four seconds, including lock waits. Shorter operator limits still apply. Migrations use the operator's original timeout. See [Core operations](https://github.com/elsewire/server-core/tree/v1.0.0#operations) for connection settings and startup checks.
 
-Messaging accepts files from 1 to 2,000,000,000 bytes. By default each sender has 50,000,000,000 bytes across pending and completed uploads. Lower `EW_MEDIA_FILE_BYTES` or `EW_MEDIA_QUOTA_BYTES` before startup to suit the lab. These limits do not reserve disk space. Monitor both the database volume and `$EW_STATE/media/data`. See [Messaging](https://github.com/elsewire/server-messaging#file-transfers) for expiration and retry behavior.
+Messaging accepts files from 1 to 2,000,000,000 bytes. By default each sender has 50,000,000,000 bytes across pending and completed uploads. Lower `EW_MEDIA_FILE_BYTES` or `EW_MEDIA_QUOTA_BYTES` before startup to suit the lab. These limits do not reserve disk space. Monitor both the database volume and `$EW_STATE/media/data`. See [Messaging](https://github.com/elsewire/server-messaging/tree/v1.0.0#file-transfers) for expiration and retry behavior.
 
 Only the gateway should set the client IP header. Anyone able to reach Core directly could spoof that header. Never expose private networks or management ports. Database, object storage and test SMTP hops use local plaintext.
 
 During a registration spike compare code issuance with failures, inspect mail relay health and reject excess traffic before it reaches the gateway. Keep responses generic. The in-memory per-IP limits reset each minute and on process restart. They do not coordinate across replicas. Keep users behind shared NAT in mind. Avoid collecting payloads, authentication material or email addresses as diagnostic labels.
 
-Use `docker compose down` with the same project and overlay list to stop the stack. The database volume and media directory remain intact. Always back up and restore the PostgreSQL volume and the entire private state directory at the same recovery point. Never run volume cleanup on a shared or production instance.
+Use `docker compose down` with the same project and overlay list to stop the stack. The database volume and media directory remain intact. [Back up and restore both databases and the entire private state directory together](RECOVERY.md). Never run volume cleanup on a shared or production instance.
 
 ## Contributing
 
